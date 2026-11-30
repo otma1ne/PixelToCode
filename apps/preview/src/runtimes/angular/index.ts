@@ -53,7 +53,7 @@ function dirOf(path: string): string {
   return i === -1 ? "" : path.slice(0, i);
 }
 
-function transpile(tc: Toolchain, file: GeneratedFile, files: Map<string, string>): string {
+function transpile(tc: Toolchain, file: GeneratedFile, files: ReadonlyMap<string, string>): string {
   const { ts } = tc;
   const out = ts.transpileModule(file.content, {
     fileName: file.path,
@@ -95,7 +95,7 @@ function transpile(tc: Toolchain, file: GeneratedFile, files: Map<string, string
 const TS_EXTENSIONS = ["", ".ts", "/index.ts"];
 
 /** A tiny CommonJS loader over the generated files. Only allow-listed packages resolve. */
-function createLoader(tc: Toolchain, files: Map<string, string>) {
+function createLoader(tc: Toolchain, files: ReadonlyMap<string, string>) {
   const cache = new Map<string, { exports: Record<string, unknown> }>();
 
   const load = (path: string): Record<string, unknown> => {
@@ -150,7 +150,7 @@ function findComponent(
 export async function renderAngular(
   root: HTMLElement,
   entry: string,
-  generated: readonly GeneratedFile[],
+  files: ReadonlyMap<string, string>,
 ): Promise<RenderResult> {
   const timings: Record<string, number> = {};
   let t = performance.now();
@@ -162,7 +162,6 @@ export async function renderAngular(
   root.replaceChildren();
 
   t = performance.now();
-  const files = new Map(generated.map((f) => [f.path, f.content]));
   let component: { type: unknown; selector: string };
   try {
     const exports = createLoader(tc, files)(entry);
@@ -190,5 +189,14 @@ export async function renderAngular(
     },
   );
   timings.bootstrap = performance.now() - t;
-  return { timings };
+  const app = appRef;
+  return {
+    timings,
+    dispose: () => {
+      if (appRef === app) {
+        appRef?.destroy();
+        appRef = null;
+      }
+    },
+  };
 }

@@ -132,10 +132,7 @@ export function ResultPanel() {
         icon={<Code aria-hidden strokeWidth={1.5} className="size-5" />}
         title={`The ${framework} preview is not available yet`}
       >
-        <p className="text-body text-muted">
-          The live preview renders Angular components for now. Your {framework} code is ready in the
-          Code tab.
-        </p>
+        <p className="text-body text-muted">Your {framework} code is ready in the Code tab.</p>
         <Button className="mt-2" onClick={() => workspace.setView("code")}>
           Open the code
         </Button>

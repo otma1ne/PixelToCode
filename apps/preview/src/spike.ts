@@ -1,6 +1,11 @@
 // Development harness for the preview sandbox. Plays the role of the web app:
 // it embeds the sandbox in an opaque-origin iframe and drives it with postMessage.
-import { PreviewToHostMessage, type GeneratedFile } from "@pixeltocode/schema";
+import {
+  PreviewToHostMessage,
+  type Framework,
+  type GeneratedFile,
+  type StyleSystem,
+} from "@pixeltocode/schema";
 import {
   BROKEN_TEMPLATE_ANGULAR,
   INVITE_MEMBERS_CARD_ANGULAR,
@@ -18,15 +23,23 @@ function setStatus(value: string) {
   status.dataset.status = value;
 }
 
-function render(files: GeneratedFile[], entry: string) {
+function render(
+  files: GeneratedFile[],
+  entry: string,
+  framework: Framework = "angular",
+  style: StyleSystem = "css",
+) {
   counter += 1;
   sentAt = performance.now();
   setStatus("rendering");
   frame.contentWindow?.postMessage(
-    { type: "render", id: String(counter), framework: "angular", style: "css", entry, files },
+    { type: "render", id: String(counter), framework, style, entry, files },
     "*",
   );
 }
+
+// Lets the end-to-end tests render any framework through the same path as the buttons.
+(window as unknown as { renderFiles: typeof render }).renderFiles = render;
 
 window.addEventListener("message", (event) => {
   if (event.source !== frame.contentWindow) return;

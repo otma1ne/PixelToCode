@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nextStatus, readPreviewMessage, renderMessage, type PreviewStatus } from "./protocol";
-import { fitViewport, hasPreview, previewCaveat } from "./support";
+import { fitViewport, hasPreview } from "./support";
 
 const frame = {} as Window;
 
@@ -59,14 +59,9 @@ describe("renderMessage", () => {
 });
 
 describe("support", () => {
-  it("only previews Angular for now", () => {
-    expect(hasPreview("angular")).toBe(true);
-    expect(hasPreview("react")).toBe(false);
-  });
-
-  it("warns about Tailwind only", () => {
-    expect(previewCaveat("tailwind")).toMatch(/Tailwind/);
-    expect(previewCaveat("scss")).toBeNull();
+  it("previews every framework", () => {
+    for (const fw of ["angular", "react", "vue", "html"] as const)
+      expect(hasPreview(fw)).toBe(true);
   });
 
   it("scales a wide viewport down and keeps the canvas height", () => {

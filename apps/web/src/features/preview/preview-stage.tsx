@@ -7,7 +7,7 @@ import { Notice } from "@/components/ui/notice";
 import { cn } from "@/lib/cn";
 import { PreviewFrame } from "./preview-frame";
 import type { PreviewStatus } from "./protocol";
-import { fitViewport, previewCaveat, STAGE_GUTTER } from "./support";
+import { fitViewport, STAGE_GUTTER } from "./support";
 
 export interface PreviewStageProps {
   framework: Framework;
@@ -51,7 +51,6 @@ export function PreviewStage({
   const size = useSize(canvas);
   const [status, setStatus] = useState<PreviewStatus>({ kind: "connecting" });
   const fit = fitViewport(viewportWidth, size);
-  const caveat = previewCaveat(style);
   const starting = status.kind === "connecting" || (status.kind === "rendering" && status.first);
 
   return (
@@ -75,7 +74,9 @@ export function PreviewStage({
             transformOrigin: "50% 0",
           }}
         >
+          {/* A new framework or style system starts from a fresh sandbox, so nothing carries over. */}
           <PreviewFrame
+            key={`${framework}:${style}`}
             framework={framework}
             style={style}
             entry={entry}
@@ -147,10 +148,6 @@ export function PreviewStage({
             </p>
           </Notice>
         </div>
-      ) : caveat && status.kind === "rendered" ? (
-        <p className="absolute bottom-4 left-1/2 max-w-[calc(100%-32px)] -translate-x-1/2 rounded-md bg-panel px-3 py-2 text-center text-body-sm text-muted shadow-menu">
-          {caveat}
-        </p>
       ) : null}
     </div>
   );

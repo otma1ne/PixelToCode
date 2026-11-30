@@ -1,18 +1,10 @@
-import type { Framework, StyleSystem } from "@pixeltocode/schema";
+import type { Framework } from "@pixeltocode/schema";
 
-/** Frameworks the preview sandbox can compile today. The others show their code only. */
-const PREVIEWABLE: readonly Framework[] = ["angular"];
+/** Frameworks the preview sandbox can compile. The others would open on the Code tab. */
+const PREVIEWABLE: readonly Framework[] = ["angular", "react", "vue", "html"];
 
 export function hasPreview(framework: Framework): boolean {
   return PREVIEWABLE.includes(framework);
-}
-
-/** A limit of the preview worth telling the user about, or null. */
-export function previewCaveat(style: StyleSystem): string | null {
-  if (style === "tailwind") {
-    return "Tailwind classes are not styled in the preview yet. The exported code keeps them.";
-  }
-  return null;
 }
 
 export const VIEWPORTS = [
