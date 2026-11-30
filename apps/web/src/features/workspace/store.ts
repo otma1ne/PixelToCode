@@ -58,7 +58,8 @@ function load(): Partial<WorkspaceData> {
     const request = GenerationSettings.safeParse(data.request);
     const result = GenerationResult.safeParse(data.result);
     const screenshot = data.screenshot ?? null;
-    const view: ResultView = data.view === "code" ? "code" : "preview";
+    const view: ResultView =
+      data.view === "code" || data.view === "compare" ? data.view : "preview";
     const edits = isStringRecord(data.edits) ? data.edits : {};
     return {
       ...(settings.success ? { settings: settings.data } : {}),

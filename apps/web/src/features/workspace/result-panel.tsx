@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Steps } from "@/components/ui/steps";
 import { CodeView } from "@/features/code/code-view";
+import { CompareStage } from "@/features/compare/compare-stage";
+import { screenshotViewport } from "@/features/compare/geometry";
 import { stepItems } from "@/features/generation/present";
 import { PreviewStage } from "@/features/preview/preview-stage";
 import { hasPreview, VIEWPORTS, type ViewportId } from "@/features/preview/support";
@@ -24,7 +26,7 @@ import { ExampleChip } from "@/features/screenshot/example-chip";
 import { activeFile, currentFiles, type ResultView } from "./model";
 import { useWorkspace } from "./store";
 
-type ViewOption = ResultView | "compare";
+type ViewOption = ResultView;
 
 const VIEWPORT_ICONS = { desktop: Monitor, tablet: Tablet, mobile: Smartphone } as const;
 
@@ -80,7 +82,13 @@ export function ResultPanel() {
   const [fullscreen, toggleFullscreen] = useFullscreen(canvas);
 
   const showing = phase !== "generating" && result ? view : null;
-  const showsPreview = showing === "preview" && previewable;
+  const canCompare = Boolean(result && previewable && screenshot);
+  const showsCompare = showing === "compare" && canCompare;
+  // Compare falls back to the preview when the screenshot was too large to keep after a reload.
+  const showsPreview =
+    (showing === "preview" || (showing === "compare" && !canCompare)) && previewable;
+  /** Refresh and fullscreen work on anything rendered by the sandbox. */
+  const rendered = showsPreview || showsCompare;
   const viewportWidth = VIEWPORTS.find((v) => v.id === viewport)?.width ?? 1280;
 
   const views: SegmentedOption<ViewOption>[] = [
@@ -91,7 +99,12 @@ export function ResultPanel() {
       hint: result && !previewable ? `The ${framework} preview is not available yet` : undefined,
     },
     { value: "code", label: "Code", disabled: !result },
-    { value: "compare", label: "Compare", disabled: true, hint: "Compare comes in a next update" },
+    {
+      value: "compare",
+      label: "Compare",
+      disabled: !canCompare,
+      hint: result && !canCompare ? "Compare needs the screenshot and a preview" : undefined,
+    },
   ];
 
   let body: ReactNode;
@@ -111,6 +124,17 @@ export function ResultPanel() {
         onOpen={workspace.openFile}
         onEdit={workspace.editFile}
         onReset={workspace.resetFile}
+      />
+    );
+  } else if (result && request && screenshot && showsCompare) {
+    body = (
+      <CompareStage
+        screenshot={screenshot}
+        framework={request.framework}
+        style={request.style}
+        entry={result.entry}
+        files={files}
+        reloadKey={reloadKey}
       />
     );
   } else if (result && request && showsPreview) {
@@ -176,20 +200,18 @@ export function ResultPanel() {
       <div className="flex min-w-0 items-center gap-2 border-b border-line px-2.5">
         <SegmentedControl<ViewOption>
           label="Result view"
-          value={showing ?? "preview"}
+          value={showing === "code" ? "code" : showsCompare ? "compare" : "preview"}
           options={views}
-          onChange={(v) => {
-            if (v !== "compare") workspace.setView(v);
-          }}
+          onChange={workspace.setView}
         />
         <div className="mx-auto flex h-control max-w-[420px] min-w-0 flex-1 items-center gap-2 rounded-md bg-raised px-2.5 text-body-sm text-muted max-[1024px]:hidden">
           <Monitor aria-hidden strokeWidth={1.5} className="size-4" />
           <span className="truncate font-medium text-ink-2">
             {result ? `${result.componentName} · ${framework}` : "No component yet"}
           </span>
-          {showsPreview ? (
+          {rendered ? (
             <span className="ml-auto font-mono text-mono-sm whitespace-nowrap">
-              {viewportWidth} px
+              {showsCompare && screenshot ? screenshotViewport(screenshot).width : viewportWidth} px
             </span>
           ) : null}
         </div>
@@ -222,7 +244,7 @@ export function ResultPanel() {
             variant="ghost"
             size="icon"
             className="size-control"
-            disabled={!showsPreview}
+            disabled={!rendered}
             aria-label="Refresh preview"
             title="Refresh preview"
             onClick={() => setReloadKey((k) => k + 1)}
@@ -233,7 +255,7 @@ export function ResultPanel() {
             variant="ghost"
             size="icon"
             className="size-control"
-            disabled={!showsPreview}
+            disabled={!rendered}
             aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen preview"}
             title={fullscreen ? "Exit fullscreen" : "Fullscreen preview"}
             onClick={toggleFullscreen}

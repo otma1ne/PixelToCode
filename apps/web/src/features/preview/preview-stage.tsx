@@ -1,10 +1,11 @@
 "use client";
 
 import type { Framework, GeneratedFile, StyleSystem } from "@pixeltocode/schema";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { cn } from "@/lib/cn";
+import { useSize } from "@/lib/use-size";
 import { PreviewFrame } from "./preview-frame";
 import type { PreviewStatus } from "./protocol";
 import { fitViewport, STAGE_GUTTER } from "./support";
@@ -18,22 +19,6 @@ export interface PreviewStageProps {
   reloadKey: number;
   onReload: () => void;
   onOpenFile: (path: string) => void;
-}
-
-function useSize(ref: React.RefObject<HTMLElement | null>) {
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry) return;
-      const { width, height } = entry.contentRect;
-      setSize({ width, height });
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-  return size;
 }
 
 /** The canvas with the framed preview, scaled to fit, plus its loading and error states. */

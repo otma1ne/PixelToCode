@@ -12,7 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import { useOnline } from "@/lib/use-online";
 import { useModEnter, usePasteScreenshot, useScreenshotFile } from "@/features/screenshot/hooks";
-import { canGenerate, projectName } from "./model";
+import { buildZip, downloadZip, exportFiles, zipName } from "@/features/export/build";
+import { canGenerate, currentFiles, projectName } from "./model";
 import { ScreenshotColumn } from "./screenshot-column";
 import { ResultPanel } from "./result-panel";
 import { hydrateWorkspace, useWorkspace } from "./store";
@@ -31,6 +32,18 @@ export function Workspace() {
   const ready = canGenerate(workspace) && online;
   useModEnter(() => void workspace.generate(), ready);
   const { result, request } = workspace;
+  const canExport = result !== null && request !== null && workspace.phase !== "generating";
+
+  const exportZip = () => {
+    if (!result || !request) return;
+    const files = exportFiles(
+      result,
+      request,
+      currentFiles(workspace),
+      Object.keys(workspace.edits),
+    );
+    downloadZip(zipName(result, request), buildZip(files));
+  };
 
   return (
     <div className="grid h-dvh grid-rows-[52px_minmax(0,1fr)] bg-bg max-[720px]:grid-rows-[52px_44px_minmax(0,1fr)]">
@@ -51,8 +64,13 @@ export function Workspace() {
         </h1>
         <div className="ml-auto flex items-center gap-1.5">
           <ThemeMenu />
-          {/* Export arrives with the export phase; neutral until then so lime marks one action. */}
-          <Button disabled title="Export is not available yet">
+          {/* Lime marks the one main action: Export once there is something to export. */}
+          <Button
+            variant={canExport ? "primary" : "outline"}
+            disabled={!canExport}
+            title={canExport ? "Download the files as a ZIP" : "Generate a component to export it"}
+            onClick={exportZip}
+          >
             <Download aria-hidden strokeWidth={1.5} />
             <span className="max-[720px]:hidden">Export</span>
           </Button>
