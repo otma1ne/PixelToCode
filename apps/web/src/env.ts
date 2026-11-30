@@ -28,10 +28,10 @@ const ServerEnv = z.object({
   /** Google Gemini, through its own API (generateContent). Key from https://aistudio.google.com/apikey */
   GEMINI_API_KEY: z.string().min(1).optional(),
   GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash"),
-  /** Models tried in order when GEMINI_MODEL stays busy (503) or hits its quota (429). Comma separated. */
+  /** Models tried in order when GEMINI_MODEL stays busy (503), hits its quota (429) or does not answer in time. Comma separated. */
   GEMINI_FALLBACK_MODELS: z
     .string()
-    .default("gemini-3.5-flash-lite,gemini-3-flash-preview")
+    .default("gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3-flash-preview")
     .transform((v) =>
       v
         .split(",")
@@ -43,6 +43,8 @@ const ServerEnv = z.object({
   /** Gemini Flash on the free tier is slower than OpenAI; fits within the route's 120 s limit. */
   /** Constrain Gemini's output with the JSON schema ("1" or "true"). Off: the schema goes in the instructions. */
   GEMINI_STRICT_SCHEMA: flag,
+  /** Time limit of one call to GEMINI_MODEL when fallbacks are set, so a hanging call leaves time for them. */
+  GEMINI_MAIN_TIMEOUT_MS: z.coerce.number().int().positive().default(50_000),
   /** Total time for one model call, retries and fallback models included. */
   GEMINI_TIMEOUT_MS: z.coerce.number().int().positive().default(110_000),
   /** Points the client at another endpoint; used by tests. */

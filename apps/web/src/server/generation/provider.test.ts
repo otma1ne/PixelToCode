@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createGeminiProvider, ProviderBusyError, ProviderError } from "./provider";
+import {
+  createGeminiProvider,
+  ProviderBusyError,
+  ProviderError,
+  ProviderTimeoutError,
+} from "./provider";
 
 const REQUEST = { system: "s", user: "u", imageDataUrl: "data:image/png;base64,AAAA" };
 
@@ -14,21 +19,29 @@ function failure(status: number) {
   return Response.json({ error: { message: `status ${status}` } }, { status });
 }
 
-/** Answers each call with the next status (200 = a normal answer) and records the model called. */
+/**
+ * Answers each call with the next status (200 = a normal answer, 0 = no answer until the call's
+ * time limit) and records the model called.
+ */
 function fakeFetch(statuses: number[]) {
   const models: string[] = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init: RequestInit) => {
       models.push(url.slice(url.lastIndexOf("/") + 1, url.indexOf(":generateContent")));
       const status = statuses.shift() ?? 200;
+      if (status === 0) {
+        return new Promise<Response>((_, reject) =>
+          init.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+        );
+      }
       return status === 200 ? answer() : failure(status);
     }),
   );
   return models;
 }
 
-function provider(timeoutMs = 60_000) {
+function provider(timeoutMs = 60_000, mainTimeoutMs = 50_000) {
   return createGeminiProvider({
     apiKey: "test",
     model: "main",
@@ -38,6 +51,7 @@ function provider(timeoutMs = 60_000) {
     timeoutMs,
     maxOutputTokens: 100,
     busyRetryDelayMs: 0,
+    mainTimeoutMs,
   });
 }
 
@@ -86,5 +100,19 @@ describe("Gemini provider when the model is busy", () => {
     const models = fakeFetch([503, 200]);
     await expect(provider(10_000).generate(REQUEST)).rejects.toBeInstanceOf(ProviderBusyError);
     expect(models).toEqual(["main"]);
+  });
+
+  it("moves to a fallback model when the main one does not answer in time", async () => {
+    const models = fakeFetch([0, 200]);
+    await expect(provider(60_000, 20).generate(REQUEST)).resolves.toMatchObject({ text: "{}" });
+    // A model that hangs is not tried again.
+    expect(models).toEqual(["main", "lite"]);
+  });
+
+  it("reports a timeout, not busy, when the main model hangs and no fallback is usable", async () => {
+    fakeFetch([0, 404, 404]);
+    await expect(provider(60_000, 20).generate(REQUEST)).rejects.toBeInstanceOf(
+      ProviderTimeoutError,
+    );
   });
 });

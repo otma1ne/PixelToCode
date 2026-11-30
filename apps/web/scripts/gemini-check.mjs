@@ -21,11 +21,20 @@ const env = readEnv(envFile);
 const key = env.GEMINI_API_KEY;
 const model = env.GEMINI_MODEL || "gemini-3.5-flash";
 const effort = env.GEMINI_REASONING_EFFORT || "none";
+// Same default as apps/web/src/env.ts.
+const fallbacks = (
+  env.GEMINI_FALLBACK_MODELS ||
+  "gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3-flash-preview"
+)
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
 const base = "https://generativelanguage.googleapis.com/v1beta";
 
 console.log(
   `MODEL_PROVIDER=${env.MODEL_PROVIDER ?? "(not set)"}  model=${model}  effort=${effort}`,
 );
+console.log(`fallbacks, in order: ${fallbacks.join(", ") || "(none)"}`);
 if (!key) {
   console.log("GEMINI_API_KEY is missing in apps/web/.env.local");
   process.exit(1);
@@ -57,9 +66,9 @@ async function errorText(res) {
   console.log(
     `\n1. Models: OK (${secs(t)}). Flash models for this key:\n   ${flash.join("\n   ")}`,
   );
-  console.log(
-    flash.includes(model) ? `   -> ${model} is available` : `   -> ${model} is NOT in this list`,
-  );
+  for (const m of [model, ...fallbacks]) {
+    console.log(flash.includes(m) ? `   -> ${m} is available` : `   -> ${m} is NOT in this list`);
+  }
 }
 
 /** One request with a hard time limit; never throws. */
@@ -101,18 +110,10 @@ const native = (m, limitMs) =>
 
 const show = (r) => (typeof r === "string" ? r : `OK in ${r.time}`);
 
-// 2. A tiny request to several models, through both Gemini endpoints (30 s each)
-const candidates = [
-  ...new Set([
-    model,
-    "gemini-flash-latest",
-    "gemini-3.5-flash",
-    "gemini-2.5-flash",
-    "gemini-flash-lite-latest",
-  ]),
-];
+// 2. A tiny request to the main model and each fallback, through both Gemini endpoints (30 s each)
+const candidates = [...new Set([model, ...fallbacks, "gemini-flash-latest"])];
 console.log("\n2. Short text (OpenAI-compatible endpoint | native endpoint):");
-let working = null;
+const answered = [];
 for (const m of candidates) {
   const a = await compat(
     m,
@@ -120,11 +121,18 @@ for (const m of candidates) {
     30_000,
   );
   const b = await native(m, 30_000);
-  console.log(`   ${m}: ${show(a)} | ${show(b)}`);
-  if (!working && typeof b !== "string") working = m;
+  const role = m === model ? " (main)" : fallbacks.includes(m) ? " (fallback)" : "";
+  console.log(`   ${m}${role}: ${show(a)} | ${show(b)}`);
+  if (typeof b !== "string" && (m === model || fallbacks.includes(m))) answered.push(m);
 }
+console.log(
+  answered.length
+    ? `   -> the app would answer with ${answered[0]} right now`
+    : "   -> neither the main model nor a fallback answered: change GEMINI_MODEL or GEMINI_FALLBACK_MODELS",
+);
+const working = answered[0] ?? null;
 
-// 3. The example screenshot, as the app sends it, with the first model that answered on the native endpoint
+// 3. The example screenshot, as the app sends it, with the model the app would use right now
 if (!working) {
   console.log("\n3. Skipped: no model answered on the native endpoint.");
 } else {

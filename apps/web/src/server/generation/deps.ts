@@ -59,6 +59,7 @@ function providerFrom(env: ServerEnv): ModelProvider | null {
       apiKey: env.GEMINI_API_KEY,
       model: env.GEMINI_MODEL,
       fallbackModels: env.GEMINI_FALLBACK_MODELS,
+      mainTimeoutMs: env.GEMINI_MAIN_TIMEOUT_MS,
       reasoningEffort: env.GEMINI_REASONING_EFFORT,
       strictSchema: env.GEMINI_STRICT_SCHEMA,
       baseURL: env.GEMINI_BASE_URL,
