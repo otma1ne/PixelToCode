@@ -6,10 +6,12 @@ import { defineConfig, type Plugin } from "vite";
  * Content Security Policy of the sandbox page.
  * - No network: connect-src 'none', no external scripts, images only from data: and blob:.
  * - 'unsafe-eval' is required: the Angular JIT compiler and the module loader evaluate generated code.
+ * - 'unsafe-inline' lets generated HTML use onclick="…" attributes. It adds nothing an attacker could
+ *   not already do with eval, and the page stays isolated by its origin and connect-src 'none'.
  */
 export const SANDBOX_CSP = [
   "default-src 'none'",
-  "script-src 'self' 'unsafe-eval'",
+  "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "img-src data: blob:",
   "font-src data:",

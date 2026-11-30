@@ -81,6 +81,16 @@ window.addEventListener("message", async (event: MessageEvent) => {
     return;
   }
 
+  // Renders run one at a time, and a render that a newer one replaced is skipped. Without this,
+  // an edit sent while the first render is still loading the compilers would mount twice.
+  latestRender = msg.id;
+  queue = queue.then(() => (msg.id === latestRender ? handleRender(msg) : undefined));
+});
+
+let queue: Promise<void> = Promise.resolve();
+let latestRender = "";
+
+async function handleRender(msg: RenderMessage) {
   try {
     const { timings } = await render(msg);
     send({ type: "rendered", id: msg.id, timings });
@@ -95,7 +105,7 @@ window.addEventListener("message", async (event: MessageEvent) => {
       });
     }
   }
-});
+}
 
 window.addEventListener("error", (event) => {
   send({ type: "runtimeError", id: "", message: event.message });

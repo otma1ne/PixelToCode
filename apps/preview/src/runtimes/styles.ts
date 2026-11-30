@@ -77,13 +77,19 @@ export async function compileScss(
   }
 }
 
+export function isPartial(path: string): boolean {
+  return path.slice(path.lastIndexOf("/") + 1).startsWith("_");
+}
+
 /** The generated files with every .scss file compiled to CSS, keeping their paths. */
 export async function compileStyleFiles(
   files: ReadonlyMap<string, string>,
 ): Promise<Map<string, string>> {
   const out = new Map(files);
   for (const [path, content] of files) {
-    if (extOf(path) === ".scss") out.set(path, await compileScss(content, path, files));
+    // Partials (_name.scss) only make sense inside the file that uses them.
+    if (extOf(path) !== ".scss" || isPartial(path)) continue;
+    out.set(path, await compileScss(content, path, files));
   }
   return out;
 }
