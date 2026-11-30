@@ -1,5 +1,6 @@
 // A stand-in for the OpenAI Responses API, so end-to-end tests never spend credits.
-// Answers with a valid Angular component, or fails when the instructions contain FAIL_PLEASE.
+// Answers with a valid Angular component. Fails when the instructions contain FAIL_PLEASE, and
+// answers as an overloaded service when they contain BUSY_PLEASE.
 import { createServer } from "node:http";
 
 const port = Number(process.env.FAKE_OPENAI_PORT ?? 3199);
@@ -41,7 +42,10 @@ createServer((req, res) => {
     const body = JSON.parse(raw || "{}");
     setTimeout(() => {
       if (JSON.stringify(body.input ?? "").includes("FAIL_PLEASE")) {
-        return respond(res, 500, { error: { message: "fake failure" } });
+        return respond(res, 401, { error: { message: "fake failure" } });
+      }
+      if (JSON.stringify(body.input ?? "").includes("BUSY_PLEASE")) {
+        return respond(res, 503, { error: { message: "fake overload" } });
       }
       respond(res, 200, {
         id: "resp_fake",

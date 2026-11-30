@@ -45,6 +45,8 @@ export function failureTitle(failure: Failure): string {
       return "Screenshot refused";
     case "network":
       return "Connection lost";
+    case "model_busy":
+      return "Service busy";
     default:
       return "Generation failed";
   }

@@ -65,6 +65,17 @@ test("reports a failed generation with a retry", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Nothing to show" })).toBeVisible();
 });
 
+test("says when the model service is busy", async ({ page }) => {
+  await startFromExample(page);
+  await page.getByLabel(/Instructions/).fill("BUSY_PLEASE");
+  await generateButton(page).click();
+  await expect(page.getByText("Service busy")).toBeVisible();
+  await expect(
+    page.getByText("The model service is busy right now. Try again in a minute."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+});
+
 test("stops at the daily limit and says when it resets", async ({ page }) => {
   await startFromExample(page);
   for (let i = 0; i < 2; i++) {

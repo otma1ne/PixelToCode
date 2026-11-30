@@ -130,12 +130,20 @@ describe("POST /api/generate", () => {
   it("maps an OpenAI error to model_error without echoing it", async () => {
     server.use(
       http.post(OPENAI, () =>
-        HttpResponse.json({ error: { message: "secret detail" } }, { status: 500 }),
+        HttpResponse.json({ error: { message: "secret detail" } }, { status: 401 }),
       ),
     );
     const list = await events(await POST(request()));
     expect(list.at(-1)).toMatchObject({ type: "error", code: "model_error" });
     expect(JSON.stringify(list)).not.toContain("secret detail");
+  });
+
+  it("maps an overloaded OpenAI service to model_busy", async () => {
+    server.use(
+      http.post(OPENAI, () => HttpResponse.json({ error: { message: "busy" } }, { status: 503 })),
+    );
+    const list = await events(await POST(request()));
+    expect(list.at(-1)).toMatchObject({ type: "error", code: "model_busy" });
   });
 
   it("refuses other origins", async () => {
@@ -271,12 +279,34 @@ describe("POST /api/generate with Gemini", () => {
     expect(list.at(-1)?.type).toBe("result");
   });
 
-  it("maps a quota error to model_error", async () => {
+  it("on a quota error, tries the fallback models, then reports model_busy", async () => {
+    const models: string[] = [];
     server.use(
-      http.post(GEMINI, () => HttpResponse.json({ error: { message: "quota" } }, { status: 429 })),
+      http.post("https://generativelanguage.googleapis.com/v1beta/models/*", ({ request: req }) => {
+        models.push(new URL(req.url).pathname.split("/").at(-1) ?? "");
+        return HttpResponse.json({ error: { message: "quota" } }, { status: 429 });
+      }),
     );
     const list = await events(await POST(request()));
-    expect(list.at(-1)).toMatchObject({ type: "error", code: "model_error" });
+    expect(list.at(-1)).toMatchObject({ type: "error", code: "model_busy" });
+    // A 429 is not retried on the same model.
+    expect(models).toEqual([
+      "gemini-3.5-flash:generateContent",
+      "gemini-3.5-flash-lite:generateContent",
+      "gemini-3-flash-preview:generateContent",
+    ]);
+  });
+
+  it("answers with a fallback model when the main one is overloaded", async () => {
+    server.use(
+      http.post("https://generativelanguage.googleapis.com/v1beta/models/*", ({ request: req }) =>
+        req.url.includes("/gemini-3.5-flash:")
+          ? HttpResponse.json({ error: { message: "high demand" } }, { status: 429 })
+          : geminiResponse(JSON.stringify(ANGULAR_OUTPUT)),
+      ),
+    );
+    const list = await events(await POST(request()));
+    expect(list.at(-1)?.type).toBe("result");
   });
 
   it("reports not_configured without a key", async () => {

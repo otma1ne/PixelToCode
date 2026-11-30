@@ -58,6 +58,7 @@ function providerFrom(env: ServerEnv): ModelProvider | null {
     return createGeminiProvider({
       apiKey: env.GEMINI_API_KEY,
       model: env.GEMINI_MODEL,
+      fallbackModels: env.GEMINI_FALLBACK_MODELS,
       reasoningEffort: env.GEMINI_REASONING_EFFORT,
       strictSchema: env.GEMINI_STRICT_SCHEMA,
       baseURL: env.GEMINI_BASE_URL,

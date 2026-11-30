@@ -11,6 +11,7 @@ import { ImageError, prepareImage } from "./image";
 import { nextUtcMonth, type LimitStore } from "./limits";
 import { retryNote, systemPrompt, userPrompt } from "./prompt";
 import {
+  ProviderBusyError,
   ProviderTimeoutError,
   type ModelProvider,
   type ProviderResponse,
@@ -246,7 +247,9 @@ export async function* runGeneration(
     } catch (err) {
       yield err instanceof ProviderTimeoutError
         ? fail("model_timeout", "The model took too long to answer.")
-        : fail("model_error", "The model could not be reached.");
+        : err instanceof ProviderBusyError
+          ? fail("model_busy", "The model service is busy right now. Try again in a minute.")
+          : fail("model_error", "The model could not be reached.");
       return;
     }
     usage.inputTokens += response.usage.inputTokens;

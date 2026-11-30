@@ -74,6 +74,7 @@ export const GENERATION_ERROR_CODES = [
   "budget_exhausted",
   "not_configured",
   "model_timeout",
+  "model_busy",
   "model_error",
   "invalid_output",
 ] as const;
