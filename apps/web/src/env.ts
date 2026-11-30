@@ -25,9 +25,15 @@ const ServerEnv = z.object({
   OPENAI_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(16_000),
   OPENAI_TIMEOUT_MS: z.coerce.number().int().positive().default(50_000),
 
-  /** Google Gemini, through its OpenAI-compatible endpoint. Key from https://aistudio.google.com/apikey */
+  /** Google Gemini, through its own API (generateContent). Key from https://aistudio.google.com/apikey */
   GEMINI_API_KEY: z.string().min(1).optional(),
-  GEMINI_MODEL: z.string().min(1).default("gemini-3.8-flash"),
+  GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash"),
+  /** Thinking effort. Higher is slower; "none" (minimal thinking) keeps a generation well under the timeout. */
+  GEMINI_REASONING_EFFORT: z.enum(["none", "low", "medium", "high"]).default("none"),
+  /** Gemini Flash on the free tier is slower than OpenAI; fits within the route's 120 s limit. */
+  /** Constrain Gemini's output with the JSON schema ("1" or "true"). Off: the schema goes in the instructions. */
+  GEMINI_STRICT_SCHEMA: flag,
+  GEMINI_TIMEOUT_MS: z.coerce.number().int().positive().default(110_000),
   /** Points the client at another endpoint; used by tests. */
   GEMINI_BASE_URL: z.url().optional(),
   /** USD per million tokens. 0 (the default) on the free tier. */
@@ -54,7 +60,11 @@ export type ServerEnv = z.infer<typeof ServerEnv>;
 export type PublicEnv = z.infer<typeof PublicEnv>;
 
 export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
-  const result = ServerEnv.safeParse(source);
+  // A line left blank in an env file (`NAME=`) means "not set", not an empty value.
+  const set = Object.fromEntries(
+    Object.entries(source).filter(([, v]) => v !== undefined && v.trim() !== ""),
+  );
+  const result = ServerEnv.safeParse(set);
   if (!result.success) {
     const names = result.error.issues.map((i) => i.path.join(".")).join(", ");
     throw new Error(`Invalid server environment: ${names}`);

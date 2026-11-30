@@ -15,6 +15,21 @@ describe("parseServerEnv", () => {
     expect(() => parseServerEnv({ MODEL_PROVIDER: "other" })).toThrow("MODEL_PROVIDER");
   });
 
+  it("treats blank values as not set", () => {
+    const env = parseServerEnv({
+      MODEL_PROVIDER: "gemini",
+      GEMINI_API_KEY: "key",
+      OPENAI_API_KEY: "",
+      OPENAI_PRICE_INPUT_PER_MTOK: "",
+      UPSTASH_REDIS_REST_URL: "",
+      IP_HASH_SALT: " ",
+      MONTHLY_BUDGET_USD: "",
+    });
+    expect(env.OPENAI_API_KEY).toBeUndefined();
+    expect(env.UPSTASH_REDIS_REST_URL).toBeUndefined();
+    expect(env.MONTHLY_BUDGET_USD).toBe(18);
+  });
+
   it("rejects an invalid Redis URL without echoing its value", () => {
     expect(() => parseServerEnv({ UPSTASH_REDIS_REST_URL: "secret-not-a-url" })).toThrow(
       "Invalid server environment: UPSTASH_REDIS_REST_URL",

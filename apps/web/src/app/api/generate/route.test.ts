@@ -57,6 +57,7 @@ beforeEach(() => {
   delete process.env.UPSTASH_REDIS_REST_URL;
   delete process.env.MODEL_PROVIDER;
   delete process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_STRICT_SCHEMA;
   resetServerConfig();
 });
 
@@ -172,24 +173,29 @@ describe("POST /api/generate", () => {
   });
 });
 
-const GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const GEMINI =
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent";
 
-/** The Chat Completions shape the SDK reads, with the given text as the model's answer. */
-function geminiResponse(text: string, finishReason = "stop") {
+/** The generateContent shape, with the given text as the model's answer. */
+function geminiResponse(text: string, finishReason = "STOP") {
   return HttpResponse.json({
-    id: "chatcmpl_test",
-    object: "chat.completion",
-    created: 0,
-    model: "gemini-test",
-    choices: [
+    candidates: [
       {
-        index: 0,
-        message: { role: "assistant", content: text },
-        finish_reason: finishReason,
+        content: { role: "model", parts: [{ text: "thinking", thought: true }, { text }] },
+        finishReason,
       },
     ],
-    usage: { prompt_tokens: 1800, completion_tokens: 2900, total_tokens: 4700 },
+    usageMetadata: { promptTokenCount: 1800, candidatesTokenCount: 2500, thoughtsTokenCount: 400 },
   });
+}
+
+interface GeminiBody {
+  contents: { parts: { inlineData?: { mimeType: string } }[] }[];
+  generationConfig: {
+    maxOutputTokens: number;
+    responseJsonSchema?: unknown;
+    thinkingConfig?: { thinkingLevel: string };
+  };
 }
 
 describe("POST /api/generate with Gemini", () => {
@@ -201,10 +207,12 @@ describe("POST /api/generate with Gemini", () => {
   });
 
   it("streams a validated result at no cost", async () => {
-    const bodies: Record<string, unknown>[] = [];
+    const bodies: GeminiBody[] = [];
+    let key: string | null = null;
     server.use(
       http.post(GEMINI, async ({ request: req }) => {
-        bodies.push((await req.json()) as Record<string, unknown>);
+        key = req.headers.get("x-goog-api-key");
+        bodies.push((await req.json()) as GeminiBody);
         return geminiResponse(JSON.stringify(ANGULAR_OUTPUT));
       }),
     );
@@ -217,25 +225,50 @@ describe("POST /api/generate with Gemini", () => {
       outputTokens: 2900,
       costUsd: 0,
     });
-    expect(bodies[0]).toMatchObject({ model: "gemini-3.8-flash", max_tokens: 16000 });
-    expect(JSON.stringify(bodies[0]?.response_format)).toContain('"type":"json_schema"');
-    expect(JSON.stringify(bodies[0]?.messages)).toContain("data:image/png;base64,");
+    expect(key).toBe("gemini-test-not-real");
+    expect(bodies[0]?.generationConfig).toMatchObject({
+      maxOutputTokens: 16000,
+      thinkingConfig: { thinkingLevel: "minimal" },
+    });
+    // The schema goes in the instructions, not as a decoding constraint.
+    expect(bodies[0]?.generationConfig.responseJsonSchema).toBeUndefined();
+    expect(JSON.stringify(bodies[0])).toContain("must follow this JSON schema");
+    expect(bodies[0]?.contents[0]?.parts[1]?.inlineData?.mimeType).toBe("image/png");
   });
 
-  it("falls back to JSON mode when the schema is refused", async () => {
-    const formats: string[] = [];
+  it("with a strict schema, falls back to plain JSON when it is refused", async () => {
+    process.env.GEMINI_STRICT_SCHEMA = "1";
+    resetServerConfig();
+    const shapes: boolean[] = [];
     server.use(
       http.post(GEMINI, async ({ request: req }) => {
-        const body = (await req.json()) as { response_format: { type: string } };
-        formats.push(body.response_format.type);
-        return body.response_format.type === "json_schema"
+        const body = (await req.json()) as GeminiBody;
+        const strict = Boolean(body.generationConfig.responseJsonSchema);
+        shapes.push(strict);
+        return strict
           ? HttpResponse.json({ error: { message: "schema not supported" } }, { status: 400 })
           : geminiResponse(JSON.stringify(ANGULAR_OUTPUT));
       }),
     );
     const list = await events(await POST(request()));
     expect(list.at(-1)?.type).toBe("result");
-    expect(formats).toEqual(["json_schema", "json_object"]);
+    expect(shapes).toEqual([true, false]);
+    delete process.env.GEMINI_STRICT_SCHEMA;
+  });
+
+  it("treats a cut answer as unusable and retries", async () => {
+    let calls = 0;
+    server.use(
+      http.post(GEMINI, () => {
+        calls += 1;
+        return calls === 1
+          ? geminiResponse("{", "MAX_TOKENS")
+          : geminiResponse(JSON.stringify(ANGULAR_OUTPUT));
+      }),
+    );
+    const list = await events(await POST(request()));
+    expect(calls).toBe(2);
+    expect(list.at(-1)?.type).toBe("result");
   });
 
   it("maps a quota error to model_error", async () => {
