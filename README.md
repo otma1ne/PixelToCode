@@ -51,6 +51,7 @@ Copy `apps/web/.env.example` to `apps/web/.env.local` when a phase needs server 
 
 - **Checks**: the request origin, the visitor's quota (5 a day and 3 a minute by default, keyed by a salted hash of the IP) and the monthly budget. Generation stops before a call could take the month over `MONTHLY_BUDGET_USD` (18 by default). Keep a hard limit in the OpenAI dashboard as well.
 - **Image**: type checked from its bytes, 5 MB at most, re-encoded with sharp at 2048 px on the longest side, which also drops metadata. Nothing is written to disk.
+- **Provider**: `MODEL_PROVIDER` picks the model service. `gemini` uses Google Gemini through its OpenAI-compatible Chat Completions endpoint, with the same JSON schema (if the endpoint refuses the schema, it falls back to JSON mode with the schema in the instructions). Its free tier costs nothing, so its prices default to 0. `openai` (the default) uses the settings below.
 - **Model**: OpenAI Responses API with a strict JSON schema (`ModelOutput` in `packages/schema`), `store: false`, a timeout and an output token cap. The model and its prices come from the environment.
 - **Validation**: the answer is parsed with Zod, then each framework adapter checks paths, the entry file, at most 12 files, and keeps only allow-listed dependencies at pinned versions. An unusable answer gets one retry.
 - **Cost**: computed from the tokens OpenAI reports for each call and added to the monthly counter, retries included.
@@ -77,5 +78,5 @@ PW_CHANNEL=chrome pnpm --filter preview test:e2e
 
 Two Vercel projects from this repository:
 
-- `web`: root directory `apps/web`.
+- `web`: root directory `apps/web`. For a free setup, set `MODEL_PROVIDER=gemini` and `GEMINI_API_KEY`, plus the Upstash variables, `IP_HASH_SALT` and `NEXT_PUBLIC_PREVIEW_ORIGIN`.
 - `preview`: root directory `apps/preview`, on a separate registrable domain. Headers come from `apps/preview/vercel.json`. Set `VITE_HOST_ORIGINS` to the web origin(s), comma separated.

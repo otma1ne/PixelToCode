@@ -3,7 +3,7 @@ import { parseServerEnv, type ServerEnv } from "@/env";
 import type { Prices } from "./cost";
 import { createMemoryLimitStore, createRedisLimitStore, type LimitStore } from "./limits";
 import type { PipelineDeps } from "./pipeline";
-import { createOpenAIProvider } from "./provider";
+import { createGeminiProvider, createOpenAIProvider, type ModelProvider } from "./provider";
 
 export interface ServerConfig {
   env: ServerEnv;
@@ -15,6 +15,13 @@ export interface ServerConfig {
 let cached: ServerConfig | null = null;
 
 function pricesFrom(env: ServerEnv): Prices | null {
+  if (env.MODEL_PROVIDER === "gemini") {
+    return {
+      input: env.GEMINI_PRICE_INPUT_PER_MTOK,
+      cachedInput: env.GEMINI_PRICE_INPUT_PER_MTOK,
+      output: env.GEMINI_PRICE_OUTPUT_PER_MTOK,
+    };
+  }
   if (!env.OPENAI_PRICE_INPUT_PER_MTOK || !env.OPENAI_PRICE_OUTPUT_PER_MTOK) return null;
   return {
     input: env.OPENAI_PRICE_INPUT_PER_MTOK,
@@ -41,6 +48,38 @@ function limitsFrom(env: ServerEnv): LimitStore | null {
   return null;
 }
 
+function providerFrom(env: ServerEnv): ModelProvider | null {
+  const common = {
+    timeoutMs: env.OPENAI_TIMEOUT_MS,
+    maxOutputTokens: env.OPENAI_MAX_OUTPUT_TOKENS,
+  };
+  if (env.MODEL_PROVIDER === "gemini") {
+    if (!env.GEMINI_API_KEY) return null;
+    return createGeminiProvider({
+      apiKey: env.GEMINI_API_KEY,
+      model: env.GEMINI_MODEL,
+      baseURL: env.GEMINI_BASE_URL,
+      ...common,
+    });
+  }
+  if (!env.OPENAI_API_KEY || !env.OPENAI_MODEL) return null;
+  return createOpenAIProvider({
+    apiKey: env.OPENAI_API_KEY,
+    model: env.OPENAI_MODEL,
+    baseURL: env.OPENAI_BASE_URL,
+    ...common,
+  });
+}
+
+function missingModelSettings(env: ServerEnv, prices: Prices | null): (string | false)[] {
+  if (env.MODEL_PROVIDER === "gemini") return [!env.GEMINI_API_KEY && "GEMINI_API_KEY"];
+  return [
+    !env.OPENAI_API_KEY && "OPENAI_API_KEY",
+    !env.OPENAI_MODEL && "OPENAI_MODEL",
+    !prices && "OPENAI_PRICE_INPUT_PER_MTOK / OPENAI_PRICE_OUTPUT_PER_MTOK",
+  ];
+}
+
 /** Reads the environment once per server instance. */
 export function serverConfig(): ServerConfig {
   if (cached) return cached;
@@ -48,9 +87,7 @@ export function serverConfig(): ServerConfig {
   const prices = pricesFrom(env);
   const limits = limitsFrom(env);
   const missing = [
-    !env.OPENAI_API_KEY && "OPENAI_API_KEY",
-    !env.OPENAI_MODEL && "OPENAI_MODEL",
-    !prices && "OPENAI_PRICE_INPUT_PER_MTOK / OPENAI_PRICE_OUTPUT_PER_MTOK",
+    ...missingModelSettings(env, prices),
     !limits && "UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN",
     process.env.NODE_ENV === "production" && !env.IP_HASH_SALT && "IP_HASH_SALT",
   ].filter(Boolean);
@@ -60,16 +97,7 @@ export function serverConfig(): ServerConfig {
     env,
     missing: ready ? null : missing.join(", "),
     deps: {
-      provider:
-        ready && env.OPENAI_API_KEY && env.OPENAI_MODEL
-          ? createOpenAIProvider({
-              apiKey: env.OPENAI_API_KEY,
-              model: env.OPENAI_MODEL,
-              baseURL: env.OPENAI_BASE_URL,
-              timeoutMs: env.OPENAI_TIMEOUT_MS,
-              maxOutputTokens: env.OPENAI_MAX_OUTPUT_TOKENS,
-            })
-          : null,
+      provider: ready ? providerFrom(env) : null,
       prices,
       limits: limits ?? createMemoryLimitStore({ perDay: 0, perMinute: 0 }),
       budgetUsd: env.MONTHLY_BUDGET_USD,

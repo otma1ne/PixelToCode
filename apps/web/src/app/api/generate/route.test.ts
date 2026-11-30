@@ -55,6 +55,8 @@ beforeEach(() => {
     DAILY_GENERATIONS_PER_VISITOR: "5",
   });
   delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.MODEL_PROVIDER;
+  delete process.env.GEMINI_API_KEY;
   resetServerConfig();
 });
 
@@ -164,6 +166,88 @@ describe("POST /api/generate", () => {
 
   it("reports not_configured without a key", async () => {
     delete process.env.OPENAI_API_KEY;
+    resetServerConfig();
+    const list = await events(await POST(request()));
+    expect(list.at(-1)).toMatchObject({ type: "error", code: "not_configured" });
+  });
+});
+
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+
+/** The Chat Completions shape the SDK reads, with the given text as the model's answer. */
+function geminiResponse(text: string, finishReason = "stop") {
+  return HttpResponse.json({
+    id: "chatcmpl_test",
+    object: "chat.completion",
+    created: 0,
+    model: "gemini-test",
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content: text },
+        finish_reason: finishReason,
+      },
+    ],
+    usage: { prompt_tokens: 1800, completion_tokens: 2900, total_tokens: 4700 },
+  });
+}
+
+describe("POST /api/generate with Gemini", () => {
+  beforeEach(() => {
+    process.env.MODEL_PROVIDER = "gemini";
+    process.env.GEMINI_API_KEY = "gemini-test-not-real";
+    delete process.env.OPENAI_API_KEY;
+    resetServerConfig();
+  });
+
+  it("streams a validated result at no cost", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post(GEMINI, async ({ request: req }) => {
+        bodies.push((await req.json()) as Record<string, unknown>);
+        return geminiResponse(JSON.stringify(ANGULAR_OUTPUT));
+      }),
+    );
+    const list = await events(await POST(request()));
+    const result = list.at(-1);
+    expect(result?.type).toBe("result");
+    if (result?.type !== "result") return;
+    expect(result.result.usage).toMatchObject({
+      inputTokens: 1800,
+      outputTokens: 2900,
+      costUsd: 0,
+    });
+    expect(bodies[0]).toMatchObject({ model: "gemini-3.8-flash", max_tokens: 16000 });
+    expect(JSON.stringify(bodies[0]?.response_format)).toContain('"type":"json_schema"');
+    expect(JSON.stringify(bodies[0]?.messages)).toContain("data:image/png;base64,");
+  });
+
+  it("falls back to JSON mode when the schema is refused", async () => {
+    const formats: string[] = [];
+    server.use(
+      http.post(GEMINI, async ({ request: req }) => {
+        const body = (await req.json()) as { response_format: { type: string } };
+        formats.push(body.response_format.type);
+        return body.response_format.type === "json_schema"
+          ? HttpResponse.json({ error: { message: "schema not supported" } }, { status: 400 })
+          : geminiResponse(JSON.stringify(ANGULAR_OUTPUT));
+      }),
+    );
+    const list = await events(await POST(request()));
+    expect(list.at(-1)?.type).toBe("result");
+    expect(formats).toEqual(["json_schema", "json_object"]);
+  });
+
+  it("maps a quota error to model_error", async () => {
+    server.use(
+      http.post(GEMINI, () => HttpResponse.json({ error: { message: "quota" } }, { status: 429 })),
+    );
+    const list = await events(await POST(request()));
+    expect(list.at(-1)).toMatchObject({ type: "error", code: "model_error" });
+  });
+
+  it("reports not_configured without a key", async () => {
+    delete process.env.GEMINI_API_KEY;
     resetServerConfig();
     const list = await events(await POST(request()));
     expect(list.at(-1)).toMatchObject({ type: "error", code: "not_configured" });
