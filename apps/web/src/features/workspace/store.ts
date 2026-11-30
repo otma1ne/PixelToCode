@@ -10,6 +10,9 @@ import { create } from "zustand";
 import { streamGeneration } from "@/features/generation/client";
 import {
   canGenerate,
+  fileEdited,
+  fileOpened,
+  fileReset,
   frameworkChanged,
   generationEvent,
   generationFailed,
@@ -20,6 +23,8 @@ import {
   screenshotRejected,
   screenshotRemoved,
   styleChanged,
+  viewChanged,
+  type ResultView,
   type Screenshot,
   type WorkspaceData,
 } from "./model";
@@ -32,6 +37,10 @@ interface WorkspaceActions {
   setStyle: (style: StyleSystem) => void;
   setInstructions: (instructions: string) => void;
   generate: () => Promise<void>;
+  setView: (view: ResultView) => void;
+  openFile: (path: string) => void;
+  editFile: (path: string, content: string) => void;
+  resetFile: (path: string) => void;
 }
 
 export type WorkspaceStore = WorkspaceData & WorkspaceActions;
@@ -49,16 +58,33 @@ function load(): Partial<WorkspaceData> {
     const request = GenerationSettings.safeParse(data.request);
     const result = GenerationResult.safeParse(data.result);
     const screenshot = data.screenshot ?? null;
+    const view: ResultView = data.view === "code" ? "code" : "preview";
+    const edits = isStringRecord(data.edits) ? data.edits : {};
     return {
       ...(settings.success ? { settings: settings.data } : {}),
       ...(screenshot ? { screenshot, phase: "uploaded" as const } : {}),
       ...(screenshot && result.success && request.success
-        ? { result: result.data, request: request.data, phase: "ready" as const }
+        ? {
+            result: result.data,
+            request: request.data,
+            phase: "ready" as const,
+            view,
+            activeFile: typeof data.activeFile === "string" ? data.activeFile : null,
+            edits,
+          }
         : {}),
     };
   } catch {
     return {};
   }
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.values(value).every((v) => typeof v === "string")
+  );
 }
 
 function save(state: WorkspaceData) {
@@ -74,6 +100,9 @@ function save(state: WorkspaceData) {
         screenshot,
         request: state.request,
         result: screenshot ? state.result : null,
+        view: state.view,
+        activeFile: state.activeFile,
+        edits: screenshot ? state.edits : {},
       }),
     );
   } catch {
@@ -102,6 +131,10 @@ export const useWorkspace = create<WorkspaceStore>()((set, get) => {
     setFramework: (framework) => update((s) => frameworkChanged(s, framework)),
     setStyle: (style) => update((s) => styleChanged(s, style)),
     setInstructions: (instructions) => update((s) => instructionsChanged(s, instructions)),
+    setView: (view) => update((s) => viewChanged(s, view)),
+    openFile: (path) => update((s) => fileOpened(s, path)),
+    editFile: (path, content) => update((s) => fileEdited(s, path, content)),
+    resetFile: (path) => update((s) => fileReset(s, path)),
     generate: async () => {
       const state = get();
       if (!canGenerate(state) || !state.screenshot) return;

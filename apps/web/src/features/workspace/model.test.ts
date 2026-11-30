@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeFile,
   canGenerate,
+  currentFiles,
+  fileEdited,
+  fileOpened,
+  fileReset,
   generationEvent,
   generationStarted,
   frameworkChanged,
@@ -11,6 +16,7 @@ import {
   screenshotRejected,
   screenshotRemoved,
   styleChanged,
+  viewChanged,
   type Screenshot,
 } from "./model";
 
@@ -124,5 +130,63 @@ describe("generation transitions", () => {
     const next = screenshotAccepted(ready, { ...shot, name: "other.png" });
     expect(next.result).toBeNull();
     expect(next.phase).toBe("uploaded");
+  });
+});
+
+describe("result view and edits", () => {
+  const result = {
+    componentName: "InviteMembersCard",
+    summary: "Card",
+    entry: "src/app/card/card.component.ts",
+    files: [
+      { path: "src/app/card/card.component.ts", content: "ts" },
+      { path: "src/app/card/card.component.html", content: "<p>hi</p>" },
+    ],
+    subcomponents: [],
+    dependencies: [],
+    removedDependencies: [],
+    assumptions: [],
+    durationMs: 1000,
+    usage: { inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, costUsd: 0 },
+  };
+
+  const ready = (framework: "angular" | "react" = "angular") => {
+    const start = generationStarted(
+      frameworkChanged(screenshotAccepted(INITIAL_WORKSPACE, shot), framework),
+    );
+    return generationEvent(start, { type: "result", result });
+  };
+
+  it("opens the preview for Angular and the code for the others", () => {
+    expect(ready().view).toBe("preview");
+    expect(ready().activeFile).toBe(result.entry);
+    expect(ready("react").view).toBe("code");
+  });
+
+  it("opens a file in the code view and ignores unknown paths", () => {
+    const next = fileOpened(ready(), "src/app/card/card.component.html");
+    expect(next).toMatchObject({ view: "code", activeFile: "src/app/card/card.component.html" });
+    expect(fileOpened(next, "nope.ts")).toBe(next);
+  });
+
+  it("applies edits to the current files and forgets them when the text is back", () => {
+    const html = "src/app/card/card.component.html";
+    const edited = fileEdited(ready(), html, "<p>bye</p>");
+    expect(currentFiles(edited)[1]).toEqual({ path: html, content: "<p>bye</p>" });
+    expect(fileEdited(edited, html, "<p>hi</p>").edits).toEqual({});
+    expect(fileReset(edited, html).edits).toEqual({});
+    expect(viewChanged(edited, "code").view).toBe("code");
+  });
+
+  it("drops edits when a new result arrives or the screenshot changes", () => {
+    const edited = fileEdited(ready(), result.entry, "changed");
+    const again = generationEvent(generationStarted(edited), { type: "result", result });
+    expect(again.edits).toEqual({});
+    expect(screenshotAccepted(edited, shot).edits).toEqual({});
+  });
+
+  it("falls back to the entry file when the open one is gone", () => {
+    expect(activeFile({ result, activeFile: "gone.ts" })).toBe(result.entry);
+    expect(activeFile({ result: null, activeFile: null })).toBeNull();
   });
 });

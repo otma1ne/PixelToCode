@@ -18,6 +18,12 @@ async function startFromExample(page: Page) {
 
 const generateButton = (page: Page) => page.getByRole("button", { name: /^Generat/ });
 
+/** The generated component, compiled and rendered by the preview sandbox. */
+async function expectRenderedPreview(page: Page, heading = "Invite members") {
+  const frame = page.frameLocator('iframe[title="Component preview"]');
+  await expect(frame.getByRole("heading", { name: heading })).toBeVisible({ timeout: 45_000 });
+}
+
 test("generates a component and shows the real steps and files", async ({ page }) => {
   await startFromExample(page);
   await generateButton(page).click();
@@ -36,12 +42,12 @@ test("generates a component and shows the real steps and files", async ({ page }
     page.getByText("Removed packages the preview cannot load: @angular/material."),
   ).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("InviteMembersCard");
-  await expect(page.getByRole("heading", { level: 2, name: "InviteMembersCard" })).toBeVisible();
   await expect(page.getByText("The role menu shows Admin, Editor and Viewer.")).toBeVisible();
+  await expectRenderedPreview(page);
 
   // The result survives a reload in the same tab.
   await page.reload();
-  await expect(page.getByRole("heading", { level: 2, name: "InviteMembersCard" })).toBeVisible();
+  await expectRenderedPreview(page);
 
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
@@ -61,7 +67,7 @@ test("stops at the daily limit and says when it resets", async ({ page }) => {
   await startFromExample(page);
   for (let i = 0; i < 2; i++) {
     await generateButton(page).click();
-    await expect(page.getByRole("heading", { level: 2, name: "InviteMembersCard" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("InviteMembersCard");
   }
   await generateButton(page).click();
   await expect(page.getByText("Usage limit reached")).toBeVisible();
@@ -69,7 +75,7 @@ test("stops at the daily limit and says when it resets", async ({ page }) => {
     page.getByText(/You have used all your generations for today\. You can generate again at/),
   ).toBeVisible();
   // The previous result stays available.
-  await expect(page.getByRole("heading", { level: 2, name: "InviteMembersCard" })).toBeVisible();
+  await expectRenderedPreview(page);
 });
 
 test("starts the generation from the landing page", async ({ page }) => {
@@ -79,7 +85,7 @@ test("starts the generation from the landing page", async ({ page }) => {
   await page.getByRole("option", { name: "Angular", exact: true }).click();
   await page.getByRole("button", { name: "Generate", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByRole("heading", { level: 2, name: "InviteMembersCard" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("InviteMembersCard");
 });
 
 test("blocks generation while offline", async ({ page, context }) => {
@@ -89,4 +95,57 @@ test("blocks generation while offline", async ({ page, context }) => {
   await expect(generateButton(page)).toBeDisabled();
   await context.setOffline(false);
   await expect(generateButton(page)).toBeEnabled();
+});
+
+test("edits the generated code and the preview follows", async ({ page }) => {
+  await startFromExample(page);
+  await generateButton(page).click();
+  await expectRenderedPreview(page);
+
+  // A file in the conversation opens the code view on that file.
+  await page
+    .getByRole("list", { name: "Generated files" })
+    .getByRole("button", { name: /invite-members-card\.component\.html/ })
+    .click();
+  await expect(
+    page.getByRole("group", { name: "Result view" }).getByRole("button", { name: "Code" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const tree = page.getByRole("navigation", { name: "Files" });
+  await expect(tree.getByRole("button")).toHaveCount(3);
+  await expect(tree.getByRole("button", { name: /component\.html/ })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  const editor = page.getByRole("textbox", { name: /Code of .*component\.html/ });
+  await expect(editor).toContainText("<h2>Invite members</h2>");
+
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  // insertText behaves like a paste, so the editor does not auto-close the tags.
+  await page.keyboard.insertText("<section><h2>Invite your team</h2></section>");
+  await expect(tree.getByText("Edited")).toBeVisible();
+
+  await page
+    .getByRole("group", { name: "Result view" })
+    .getByRole("button", { name: "Preview" })
+    .click();
+  await expectRenderedPreview(page, "Invite your team");
+
+  // Reset brings the generated file back.
+  await page
+    .getByRole("group", { name: "Result view" })
+    .getByRole("button", { name: "Code" })
+    .click();
+  await page.getByRole("button", { name: "Reset changes" }).click();
+  await expect(editor).toContainText("<h2>Invite members</h2>");
+  await expect(tree.getByText("Edited")).toHaveCount(0);
+
+  // Viewports resize the frame.
+  await page
+    .getByRole("group", { name: "Result view" })
+    .getByRole("button", { name: "Preview" })
+    .click();
+  await page.getByRole("button", { name: "Mobile · 375 px" }).click();
+  await expect(page.locator('iframe[title="Component preview"]')).toHaveCSS("width", "375px");
+  await expectRenderedPreview(page);
 });

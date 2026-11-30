@@ -4,33 +4,44 @@ import { FRAMEWORK_LABELS } from "@pixeltocode/schema";
 import {
   CircleAlert,
   Code,
-  FileText,
   Image as ImageIcon,
   Maximize2,
+  Minimize2,
   Monitor,
   RefreshCw,
   Smartphone,
   Tablet,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Steps } from "@/components/ui/steps";
-import { lineCount, stepItems } from "@/features/generation/present";
+import { CodeView } from "@/features/code/code-view";
+import { stepItems } from "@/features/generation/present";
+import { PreviewStage } from "@/features/preview/preview-stage";
+import { hasPreview, VIEWPORTS, type ViewportId } from "@/features/preview/support";
 import { ExampleChip } from "@/features/screenshot/example-chip";
+import { activeFile, currentFiles, type ResultView } from "./model";
 import { useWorkspace } from "./store";
 
-const VIEWS = [
-  { value: "preview", label: "Preview", disabled: true },
-  { value: "code", label: "Code", disabled: true },
-  { value: "compare", label: "Compare", disabled: true },
-] as const;
+type ViewOption = ResultView | "compare";
 
-const VIEWPORTS = [
-  { label: "Desktop · 1280 px", icon: Monitor },
-  { label: "Tablet · 768 px", icon: Tablet },
-  { label: "Mobile · 375 px", icon: Smartphone },
-];
+const VIEWPORT_ICONS = { desktop: Monitor, tablet: Tablet, mobile: Smartphone } as const;
+
+function useFullscreen(ref: React.RefObject<HTMLElement | null>) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const sync = () =>
+      setOn(document.fullscreenElement !== null && document.fullscreenElement === ref.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, [ref]);
+  const toggle = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void ref.current?.requestFullscreen?.();
+  };
+  return [on, toggle] as const;
+}
 
 function Centered({
   icon,
@@ -54,10 +65,34 @@ function Centered({
   );
 }
 
-/** The result side: toolbar, then the state of the current generation. */
+/** The result side: toolbar, then the preview, the code, or the state of the current generation. */
 export function ResultPanel() {
-  const { screenshot, phase, steps, result, request } = useWorkspace();
+  const workspace = useWorkspace();
+  const { screenshot, phase, steps, result, request, view, edits } = workspace;
   const framework = request ? FRAMEWORK_LABELS[request.framework] : "";
+  const previewable = request ? hasPreview(request.framework) : false;
+  const files = useMemo(() => currentFiles({ result, edits }), [result, edits]);
+  const edited = useMemo(() => new Set(Object.keys(edits)), [edits]);
+  const openPath = activeFile(workspace);
+  const [viewport, setViewport] = useState<ViewportId>("desktop");
+  const [reloadKey, setReloadKey] = useState(0);
+  const canvas = useRef<HTMLDivElement>(null);
+  const [fullscreen, toggleFullscreen] = useFullscreen(canvas);
+
+  const showing = phase !== "generating" && result ? view : null;
+  const showsPreview = showing === "preview" && previewable;
+  const viewportWidth = VIEWPORTS.find((v) => v.id === viewport)?.width ?? 1280;
+
+  const views: SegmentedOption<ViewOption>[] = [
+    {
+      value: "preview",
+      label: "Preview",
+      disabled: !result || !previewable,
+      hint: result && !previewable ? `The ${framework} preview is not available yet` : undefined,
+    },
+    { value: "code", label: "Code", disabled: !result },
+    { value: "compare", label: "Compare", disabled: true, hint: "Compare comes in a next update" },
+  ];
 
   let body: ReactNode;
   if (phase === "generating") {
@@ -67,40 +102,43 @@ export function ResultPanel() {
         <Steps items={stepItems(steps)} className="mt-2 w-[280px] text-left" />
       </Centered>
     );
-  } else if (result) {
+  } else if (result && request && showing === "code" && openPath) {
+    body = (
+      <CodeView
+        files={files}
+        active={openPath}
+        edited={edited}
+        onOpen={workspace.openFile}
+        onEdit={workspace.editFile}
+        onReset={workspace.resetFile}
+      />
+    );
+  } else if (result && request && showsPreview) {
+    body = (
+      <PreviewStage
+        framework={request.framework}
+        style={request.style}
+        entry={result.entry}
+        files={files}
+        viewportWidth={viewportWidth}
+        reloadKey={reloadKey}
+        onReload={() => setReloadKey((k) => k + 1)}
+        onOpenFile={workspace.openFile}
+      />
+    );
+  } else if (result && request) {
     body = (
       <Centered
         icon={<Code aria-hidden strokeWidth={1.5} className="size-5" />}
-        title={result.componentName}
+        title={`The ${framework} preview is not available yet`}
       >
-        <p className="text-body text-muted">{result.summary}</p>
-        <ul className="mt-2 grid w-full gap-0.5 rounded-[10px] border border-line bg-panel p-1 text-left">
-          {result.files.map((f) => (
-            <li
-              key={f.path}
-              className="flex h-[30px] items-center gap-2 px-2 text-body-sm text-ink-2"
-            >
-              <FileText aria-hidden strokeWidth={1.5} className="size-4 shrink-0 text-faint" />
-              <span className="truncate font-mono text-mono-sm">{f.path}</span>
-              <span className="ml-auto shrink-0 text-caption text-muted">
-                {lineCount(f.content)}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {result.assumptions.length > 0 ? (
-          <div className="mt-2 w-full text-left">
-            <p className="text-body-sm font-medium">Assumptions</p>
-            <ul className="mt-1 list-disc pl-5 text-body-sm text-muted">
-              {result.assumptions.map((a) => (
-                <li key={a}>{a}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        <p className="mt-2 text-caption text-muted">
-          The code editor and the live preview come in the next updates of PixelToCode.
+        <p className="text-body text-muted">
+          The live preview renders Angular components for now. Your {framework} code is ready in the
+          Code tab.
         </p>
+        <Button className="mt-2" onClick={() => workspace.setView("code")}>
+          Open the code
+        </Button>
       </Centered>
     );
   } else if (phase === "failed" || phase === "limitReached") {
@@ -139,12 +177,24 @@ export function ResultPanel() {
   return (
     <div className="grid h-full grid-rows-[52px_minmax(0,1fr)]">
       <div className="flex min-w-0 items-center gap-2 border-b border-line px-2.5">
-        <SegmentedControl label="Result view" value="preview" options={VIEWS} onChange={() => {}} />
+        <SegmentedControl<ViewOption>
+          label="Result view"
+          value={showing ?? "preview"}
+          options={views}
+          onChange={(v) => {
+            if (v !== "compare") workspace.setView(v);
+          }}
+        />
         <div className="mx-auto flex h-control max-w-[420px] min-w-0 flex-1 items-center gap-2 rounded-md bg-raised px-2.5 text-body-sm text-muted max-[1024px]:hidden">
           <Monitor aria-hidden strokeWidth={1.5} className="size-4" />
           <span className="truncate font-medium text-ink-2">
             {result ? `${result.componentName} · ${framework}` : "No component yet"}
           </span>
+          {showsPreview ? (
+            <span className="ml-auto font-mono text-mono-sm whitespace-nowrap">
+              {viewportWidth} px
+            </span>
+          ) : null}
         </div>
         <span className="hidden flex-1 max-[1024px]:block" />
         <div className="flex items-center gap-1">
@@ -153,24 +203,32 @@ export function ResultPanel() {
             aria-label="Viewport"
             className="inline-flex gap-0.5 rounded-md bg-raised p-[3px]"
           >
-            {VIEWPORTS.map(({ label, icon: Icon }) => (
-              <button
-                key={label}
-                type="button"
-                disabled
-                aria-label={label}
-                className="grid h-[26px] w-8 place-items-center rounded-sm text-muted disabled:opacity-40"
-              >
-                <Icon aria-hidden strokeWidth={1.5} className="size-4" />
-              </button>
-            ))}
+            {VIEWPORTS.map(({ id, label, width }) => {
+              const Icon = VIEWPORT_ICONS[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  disabled={!showsPreview}
+                  aria-pressed={showsPreview && viewport === id}
+                  aria-label={`${label} · ${width} px`}
+                  title={`${label} · ${width} px`}
+                  onClick={() => setViewport(id)}
+                  className="grid h-[26px] w-8 place-items-center rounded-sm text-muted transition-colors duration-[120ms] hover:text-ink aria-pressed:bg-panel aria-pressed:text-ink disabled:opacity-40 disabled:hover:text-muted"
+                >
+                  <Icon aria-hidden strokeWidth={1.5} className="size-4" />
+                </button>
+              );
+            })}
           </div>
           <Button
             variant="ghost"
             size="icon"
             className="size-control"
-            disabled
+            disabled={!showsPreview}
             aria-label="Refresh preview"
+            title="Refresh preview"
+            onClick={() => setReloadKey((k) => k + 1)}
           >
             <RefreshCw aria-hidden strokeWidth={1.5} />
           </Button>
@@ -178,15 +236,24 @@ export function ResultPanel() {
             variant="ghost"
             size="icon"
             className="size-control"
-            disabled
-            aria-label="Fullscreen preview"
+            disabled={!showsPreview}
+            aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen preview"}
+            title={fullscreen ? "Exit fullscreen" : "Fullscreen preview"}
+            onClick={toggleFullscreen}
           >
-            <Maximize2 aria-hidden strokeWidth={1.5} />
+            {fullscreen ? (
+              <Minimize2 aria-hidden strokeWidth={1.5} />
+            ) : (
+              <Maximize2 aria-hidden strokeWidth={1.5} />
+            )}
           </Button>
         </div>
       </div>
 
-      <div className="relative grid min-h-0 place-items-center overflow-auto bg-canvas p-6 text-center">
+      <div
+        ref={canvas}
+        className="relative grid min-h-0 place-items-center overflow-auto bg-canvas p-6 text-center"
+      >
         {body}
       </div>
     </div>

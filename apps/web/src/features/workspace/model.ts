@@ -9,9 +9,11 @@ import {
   type GenerationEvent,
   type GenerationResult,
   type GenerationSettings,
+  type GeneratedFile,
   type GenerationStep,
   type StyleSystem,
 } from "@pixeltocode/schema";
+import { hasPreview } from "@/features/preview/support";
 
 export interface Screenshot {
   /** Data URL of an uploaded file, or a site path for a built-in example. */
@@ -44,6 +46,9 @@ export interface Failure {
   resetAt?: string;
 }
 
+/** What the result side shows. */
+export type ResultView = "preview" | "code";
+
 export interface WorkspaceData {
   phase: WorkspacePhase;
   screenshot: Screenshot | null;
@@ -55,6 +60,11 @@ export interface WorkspaceData {
   steps: StepState[];
   result: GenerationResult | null;
   failure: Failure | null;
+  view: ResultView;
+  /** Path of the file open in the code view. */
+  activeFile: string | null;
+  /** Files changed by hand, by path. The preview renders them instead of the generated ones. */
+  edits: Record<string, string>;
 }
 
 export const INITIAL_WORKSPACE: WorkspaceData = {
@@ -66,13 +76,22 @@ export const INITIAL_WORKSPACE: WorkspaceData = {
   steps: [],
   result: null,
   failure: null,
+  view: "preview",
+  activeFile: null,
+  edits: {},
 };
 
-const CLEARED_GENERATION: Pick<WorkspaceData, "request" | "steps" | "result" | "failure"> = {
+const CLEARED_GENERATION: Pick<
+  WorkspaceData,
+  "request" | "steps" | "result" | "failure" | "view" | "activeFile" | "edits"
+> = {
   request: null,
   steps: [],
   result: null,
   failure: null,
+  view: "preview",
+  activeFile: null,
+  edits: {},
 };
 
 // Transitions are pure so they can be tested without React.
@@ -134,7 +153,17 @@ export function generationEvent(state: WorkspaceData, event: GenerationEvent): W
     return { ...state, steps };
   }
   if (event.type === "result") {
-    return { ...state, phase: "ready", result: event.result, failure: null };
+    // A new result replaces the old files, so hand edits of the old ones no longer apply.
+    const framework = state.request?.framework ?? state.settings.framework;
+    return {
+      ...state,
+      phase: "ready",
+      result: event.result,
+      failure: null,
+      view: hasPreview(framework) ? "preview" : "code",
+      activeFile: event.result.entry,
+      edits: {},
+    };
   }
   return generationFailed(state, {
     code: event.code,
@@ -153,4 +182,52 @@ export function generationFailed(state: WorkspaceData, failure: Failure): Worksp
 export function projectName(state: WorkspaceData): string {
   if (state.result) return state.result.componentName;
   return state.screenshot ? state.screenshot.name.replace(/\.[^.]+$/, "") : "New component";
+}
+
+function without(record: Record<string, string>, key: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+}
+
+export function viewChanged(state: WorkspaceData, view: ResultView): WorkspaceData {
+  return { ...state, view };
+}
+
+/** Opens a generated file in the code view. Unknown paths are ignored. */
+export function fileOpened(state: WorkspaceData, path: string): WorkspaceData {
+  if (!state.result?.files.some((f) => f.path === path)) return state;
+  return { ...state, view: "code", activeFile: path };
+}
+
+/** Records a hand edit. Typing the original text back counts as no edit. */
+export function fileEdited(state: WorkspaceData, path: string, content: string): WorkspaceData {
+  const original = state.result?.files.find((f) => f.path === path);
+  if (!original) return state;
+  const others = without(state.edits, path);
+  const edits = content === original.content ? others : { ...others, [path]: content };
+  return { ...state, edits };
+}
+
+export function fileReset(state: WorkspaceData, path: string): WorkspaceData {
+  if (!(path in state.edits)) return state;
+  return { ...state, edits: without(state.edits, path) };
+}
+
+/** The files as they are now: generated, with hand edits applied. */
+export function currentFiles(state: Pick<WorkspaceData, "result" | "edits">): GeneratedFile[] {
+  if (!state.result) return [];
+  return state.result.files.map((f) =>
+    f.path in state.edits ? { path: f.path, content: state.edits[f.path] as string } : f,
+  );
+}
+
+/** The open file, falling back to the entry file when the saved one is gone. */
+export function activeFile(state: Pick<WorkspaceData, "result" | "activeFile">): string | null {
+  const { result } = state;
+  if (!result) return null;
+  if (state.activeFile && result.files.some((f) => f.path === state.activeFile)) {
+    return state.activeFile;
+  }
+  return result.files.some((f) => f.path === result.entry)
+    ? result.entry
+    : (result.files[0]?.path ?? null);
 }

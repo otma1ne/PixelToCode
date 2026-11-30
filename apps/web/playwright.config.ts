@@ -13,6 +13,13 @@ export default defineConfig({
   },
   webServer: [
     {
+      // The preview sandbox, built as in production, on its own origin.
+      command: "pnpm --filter preview build && pnpm --filter preview preview --strictPort",
+      url: "http://localhost:4100",
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
+    },
+    {
       command: "node e2e/fake-openai.mjs",
       url: "http://localhost:3199/health",
       reuseExistingServer: false,
