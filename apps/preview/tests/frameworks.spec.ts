@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  ANGULAR_SCSS_PARTIALS,
   HTML_CSS,
   REACT_SCSS,
   REACT_TAILWIND,
@@ -65,6 +66,41 @@ test("renders a plain HTML page with its stylesheet and script", async ({ page }
   await expect(frame.getByRole("heading", { name: "Invite members" })).toHaveCSS("color", ink);
   await frame.getByRole("button", { name: "Add member" }).click();
   await expect(frame.getByText("3 members")).toBeVisible();
+  // Inline handlers work too, under the sandbox's Content Security Policy.
+  await frame.getByRole("button", { name: "Clear" }).click();
+  await expect(frame.getByText("0 members")).toBeVisible();
+});
+
+test("compiles SCSS partials only through the file that uses them", async ({ page }) => {
+  const result = await renderExample(page, ANGULAR_SCSS_PARTIALS);
+  expect(result.type, result.message).toBe("rendered");
+  const heading = page.frameLocator("#frame").getByRole("heading", { name: "Title card" });
+  await expect(heading).toHaveCSS("color", ink);
+});
+
+test("an edit sent during the first render replaces it instead of mounting twice", async ({
+  page,
+}) => {
+  await page.goto("/spike.html");
+  await expect(page.frameLocator("#frame").locator("#root")).toBeAttached();
+  await page.evaluate((e) => {
+    const render = (
+      window as unknown as {
+        renderFiles: (f: unknown, entry: string, fw: string, style: string) => void;
+      }
+    ).renderFiles;
+    render(e.files, e.entry, e.framework, e.style);
+    render(e.files, e.entry, e.framework, e.style);
+  }, VUE_SCSS);
+  const frame = page.frameLocator("#frame");
+  await expect(page.locator("#status")).toHaveAttribute("data-status", "rendered", {
+    timeout: 45_000,
+  });
+  // Two overlapping renders would each add the component's styles and leave two apps mounted.
+  await expect(
+    frame.locator('style[data-source^="src/components/InviteCard/InviteCard.vue"]'),
+  ).toHaveCount(1);
+  await expect(frame.getByRole("heading", { name: "Invite members" })).toHaveCount(1);
 });
 
 test("styles Tailwind classes with the bundled Tailwind", async ({ page }) => {

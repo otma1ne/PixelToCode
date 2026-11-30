@@ -153,6 +153,7 @@ export const HTML_CSS: Example = {
     <main class="card">
       <h2>Invite members</h2>
       <button type="button" id="add">Add member</button>
+      <button type="button" onclick="document.getElementById('count').textContent = '0'">Clear</button>
       <p class="count"><span id="count">2</span> members</p>
     </main>
     <script src="script.js"></script>
@@ -202,6 +203,36 @@ export const REACT_THROWS: Example = {
   throw new Error("Broken on purpose");
 }
 `,
+    },
+  ],
+};
+
+/** SCSS split into partials: the partial only compiles inside the file that uses it. */
+export const ANGULAR_SCSS_PARTIALS: Example = {
+  framework: "angular",
+  style: "scss",
+  entry: "src/app/title-card/title-card.component.ts",
+  files: [
+    {
+      path: "src/app/title-card/title-card.component.ts",
+      content: `import { Component } from "@angular/core";
+
+@Component({
+  selector: "app-title-card",
+  template: "<section class=\\"card\\"><h2>Title card</h2></section>",
+  styleUrl: "./title-card.component.scss",
+})
+export class TitleCardComponent {}
+`,
+    },
+    { path: "src/app/title-card/_tokens.scss", content: "$ink: rgb(17, 18, 16);\n" },
+    {
+      path: "src/app/title-card/_heading.scss",
+      content: "h2 { margin: 0; color: $ink; }\n",
+    },
+    {
+      path: "src/app/title-card/title-card.component.scss",
+      content: '@import "tokens";\n@import "heading";\n.card { padding: 24px; }\n',
     },
   ],
 };

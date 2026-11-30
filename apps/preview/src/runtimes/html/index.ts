@@ -49,8 +49,19 @@ export async function renderHtml(
 
   // Listeners added by the page's scripts are removed with the page.
   const added: { target: EventTarget; args: Listener }[] = [];
+  const dispose = () => {
+    for (const { target, args } of added) target.removeEventListener(args[0], args[1], args[2]);
+    if (previousClass === null) body.removeAttribute("class");
+    else body.setAttribute("class", previousClass);
+    if (previousStyle === null) body.removeAttribute("style");
+    else body.setAttribute("style", previousStyle);
+  };
+
   const ready: EventListenerOrEventListenerObject[] = [];
   const originals = new Map<EventTarget, EventTarget["addEventListener"]>();
+  const restore = () => {
+    for (const [target, original] of originals) target.addEventListener = original;
+  };
   for (const target of [document, window] as EventTarget[]) {
     const original = target.addEventListener.bind(target);
     originals.set(target, target.addEventListener);
@@ -84,17 +95,15 @@ export async function renderHtml(
       if (typeof listener === "function") listener.call(document, event);
       else listener.handleEvent(event);
     }
+  } catch (err) {
+    // A script that fails half way leaves no listeners or body classes behind.
+    restore();
+    dispose();
+    throw err;
   } finally {
-    for (const [target, original] of originals) target.addEventListener = original;
+    restore();
   }
   timings.render = performance.now() - t;
 
-  const dispose = () => {
-    for (const { target, args } of added) target.removeEventListener(args[0], args[1], args[2]);
-    if (previousClass === null) body.removeAttribute("class");
-    else body.setAttribute("class", previousClass);
-    if (previousStyle === null) body.removeAttribute("style");
-    else body.setAttribute("style", previousStyle);
-  };
   return { timings, dispose };
 }
