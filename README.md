@@ -33,7 +33,7 @@ Copy `apps/web/.env.example` to `apps/web/.env.local` when a phase needs server 
 | `pnpm typecheck`                          | TypeScript in every package                                 |
 | `pnpm test`                               | Unit tests (Vitest)                                         |
 | `pnpm build`                              | Builds every package                                        |
-| `pnpm --filter preview test:e2e`          | Compiles and renders examples in the sandbox (Playwright)   |
+| `pnpm --filter preview test:e2e`          | Renders Angular, React, Vue and HTML in the sandbox         |
 | `pnpm --filter web test:e2e`              | Generation, preview, code edits, accessibility (Playwright) |
 | `pnpm --filter web measure`               | Real cost and time of a generation (uses your OpenAI key)   |
 | `pnpm --filter @pixeltocode/tokens build` | Regenerates the CSS after editing `tokens.json`             |
@@ -66,7 +66,8 @@ Generated code never runs on the app origin or on the server. The web app sends 
 - The iframe uses `sandbox="allow-scripts allow-forms"` without `allow-same-origin`, so it has an opaque origin: no cookies, no storage, no access to the parent.
 - The sandbox page has a Content Security Policy with `connect-src 'none'` and `form-action 'none'`: generated code cannot call the network or submit a form anywhere. `allow-forms` is only there so that `submit` events reach the component.
 - Angular is compiled in the browser with TypeScript `transpileModule` and the Angular JIT compiler. Two source transforms make generated code work in JIT mode: `templateUrl` and `styleUrl` are inlined, and signal `input()`, `model()` and `output()` get the matching decorator metadata.
-- In the workspace, the Preview tab embeds the sandbox (`apps/web/src/features/preview`) and the Code tab shows the files in an editor (`apps/web/src/features/code`). Hand edits re-render the preview after a short pause and can be reset per file. Only Angular renders for now; the other frameworks open on the Code tab.
+- In the workspace, the Preview tab embeds the sandbox (`apps/web/src/features/preview`) and the Code tab shows the files in an editor (`apps/web/src/features/code`). Hand edits re-render the preview after a short pause and can be reset per file.
+- React (TSX through TypeScript, React 19), Vue (single-file components through `@vue/compiler-sfc`, scoped styles included) and plain HTML (stylesheets, body, then scripts) render in the same sandbox. SCSS is compiled with the real Sass compiler, and Tailwind classes are styled by the bundled `@tailwindcss/browser`. Each compiler loads on first use and is cached.
 - `apps/preview/spike.html` (built with `pnpm --filter preview build:spike`) is a development harness that plays the role of the web app.
 
 Run the sandbox tests with an installed Chrome instead of the Playwright build:

@@ -3,6 +3,7 @@ import {
   type PreviewToHostMessage,
   type RenderMessage,
 } from "@pixeltocode/schema";
+import { clearStyles, compileStyleFiles, ensureTailwind } from "./runtimes/styles";
 import { CompileError, type RenderResult } from "./runtimes/types";
 
 /**
@@ -22,15 +23,49 @@ function send(message: PreviewToHostMessage) {
   window.parent.postMessage(message, hostOrigin ?? "*");
 }
 
-async function render(msg: RenderMessage): Promise<RenderResult> {
+let dispose: (() => void) | null = null;
+
+async function runtime(msg: RenderMessage, files: ReadonlyMap<string, string>) {
   switch (msg.framework) {
     case "angular": {
       const { renderAngular } = await import("./runtimes/angular");
-      return renderAngular(root, msg.entry, msg.files);
+      return renderAngular(root, msg.entry, files);
     }
-    default:
-      throw new CompileError(`The ${msg.framework} preview is not available yet`);
+    case "react": {
+      const { renderReact } = await import("./runtimes/react");
+      return renderReact(root, msg.entry, files);
+    }
+    case "vue": {
+      const { renderVue } = await import("./runtimes/vue");
+      return renderVue(root, msg.entry, files);
+    }
+    case "html": {
+      const { renderHtml } = await import("./runtimes/html");
+      return renderHtml(root, msg.entry, files);
+    }
   }
+}
+
+/** Clears the previous render, compiles the styles, then hands the files to the framework. */
+async function render(msg: RenderMessage): Promise<RenderResult> {
+  const t = performance.now();
+  const tailwind = msg.style === "tailwind" ? ensureTailwind() : null;
+  const files = await compileStyleFiles(new Map(msg.files.map((f) => [f.path, f.content])));
+  await tailwind;
+  const styles = performance.now() - t;
+
+  try {
+    dispose?.();
+  } catch {
+    // A component that fails to unmount must not block the next render.
+  }
+  dispose = null;
+  clearStyles();
+  root.replaceChildren();
+
+  const result = await runtime(msg, files);
+  dispose = result.dispose ?? null;
+  return { timings: { styles, ...result.timings } };
 }
 
 window.addEventListener("message", async (event: MessageEvent) => {

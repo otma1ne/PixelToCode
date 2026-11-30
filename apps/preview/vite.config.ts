@@ -39,6 +39,12 @@ function cspMeta(): Plugin {
 
 export default defineConfig(({ mode }) => ({
   plugins: [cspMeta()],
+  // Vue feature flags for its bundler build: generated components use the Options API rarely but may.
+  define: {
+    __VUE_OPTIONS_API__: "true",
+    __VUE_PROD_DEVTOOLS__: "false",
+    __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false",
+  },
   build: {
     target: "es2022",
     // The compilers are large by nature; they are loaded on demand and cached.

@@ -157,10 +157,10 @@ describe("result view and edits", () => {
     return generationEvent(start, { type: "result", result });
   };
 
-  it("opens the preview for Angular and the code for the others", () => {
+  it("opens the preview with the entry file selected", () => {
     expect(ready().view).toBe("preview");
     expect(ready().activeFile).toBe(result.entry);
-    expect(ready("react").view).toBe("code");
+    expect(ready("react").view).toBe("preview");
   });
 
   it("opens a file in the code view and ignores unknown paths", () => {
