@@ -47,7 +47,7 @@ export interface Failure {
 }
 
 /** What the result side shows. */
-export type ResultView = "preview" | "code";
+export type ResultView = "preview" | "code" | "compare";
 
 export interface WorkspaceData {
   phase: WorkspacePhase;

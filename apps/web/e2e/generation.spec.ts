@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 
 // Each test gets its own address, so the per-visitor limit starts fresh.
 let ip = 0;
@@ -148,4 +150,75 @@ test("edits the generated code and the preview follows", async ({ page }) => {
   await page.getByRole("button", { name: "Mobile · 375 px" }).click();
   await expect(page.locator('iframe[title="Component preview"]')).toHaveCSS("width", "375px");
   await expectRenderedPreview(page);
+});
+
+test("exports the current files as a ZIP with usage notes", async ({ page }) => {
+  await startFromExample(page);
+  await expect(page.getByRole("button", { name: "Export" })).toBeDisabled();
+  await generateButton(page).click();
+  await expectRenderedPreview(page);
+
+  // A hand edit goes into the download instead of the generated file.
+  await page
+    .getByRole("list", { name: "Generated files" })
+    .getByRole("button", { name: /component\.html/ })
+    .click();
+  await page.getByRole("textbox", { name: /Code of .*component\.html/ }).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("<h2>Edited heading</h2>");
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("invite-members-card-angular.zip");
+  const bytes = await readFile((await download.path()) as string);
+  const files = unzipSync(new Uint8Array(bytes));
+  expect(Object.keys(files).sort()).toEqual([
+    "invite-members-card/README.md",
+    "invite-members-card/src/app/invite-members-card/invite-members-card.component.html",
+    "invite-members-card/src/app/invite-members-card/invite-members-card.component.scss",
+    "invite-members-card/src/app/invite-members-card/invite-members-card.component.ts",
+  ]);
+  const html =
+    files["invite-members-card/src/app/invite-members-card/invite-members-card.component.html"];
+  expect(strFromU8(html as Uint8Array)).toBe("<h2>Edited heading</h2>");
+  const readme = strFromU8(files["invite-members-card/README.md"] as Uint8Array);
+  expect(readme).toContain("<app-invite-members-card />");
+});
+
+test("compares the screenshot with the rendered component", async ({ page }) => {
+  await startFromExample(page);
+  await generateButton(page).click();
+  await expectRenderedPreview(page);
+  await page
+    .getByRole("group", { name: "Result view" })
+    .getByRole("button", { name: "Compare" })
+    .click();
+
+  await expect(
+    page.getByRole("img", { name: "Screenshot: invite-members.png" }).last(),
+  ).toBeVisible();
+  const frame = page.frameLocator('iframe[title="Component preview"]');
+  await expect(frame.getByRole("heading", { name: "Invite members" })).toBeAttached({
+    timeout: 45_000,
+  });
+  // The frame takes the screenshot's size: 1280 × 1232.
+  await expect(page.locator('iframe[title="Component preview"]')).toHaveCSS("width", "1280px");
+
+  const slider = page.getByRole("slider", { name: "Swipe position" });
+  await expect(slider).toHaveAttribute("aria-valuenow", "50");
+  await slider.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveAttribute("aria-valuenow", "52");
+
+  const modes = page.getByRole("group", { name: "Compare mode" });
+  await modes.getByRole("button", { name: "Fade" }).click();
+  await expect(page.getByRole("slider", { name: "Generated component opacity" })).toBeVisible();
+  await modes.getByRole("button", { name: "Difference" }).click();
+  await expect(page.locator("[data-compare-mode]")).toHaveAttribute(
+    "data-compare-mode",
+    "difference",
+  );
 });
