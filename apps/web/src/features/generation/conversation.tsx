@@ -11,7 +11,7 @@ import { failureTitle, formatReset, lineCount, resultSentence, stepItems } from 
 
 /** The request and its outcome, as a short conversation under the screenshot. */
 export function Conversation({ canRetry }: { canRetry: boolean }) {
-  const { request, phase, steps, result, failure, generate } = useWorkspace();
+  const { request, phase, steps, result, failure, generate, openFile, edits } = useWorkspace();
   if (!request) return null;
 
   const requestText = `Generate ${FRAMEWORK_LABELS[request.framework]} · ${STYLE_LABELS[request.style]}${
@@ -42,18 +42,39 @@ export function Conversation({ canRetry }: { canRetry: boolean }) {
               aria-label="Generated files"
             >
               {result.files.map((f) => (
-                <li
-                  key={f.path}
-                  className="flex h-[30px] items-center gap-2 px-2 text-body-sm text-ink-2"
-                >
-                  <FileText aria-hidden strokeWidth={1.5} className="size-4 shrink-0 text-faint" />
-                  <span className="truncate">{f.path.split("/").pop()}</span>
-                  <span className="ml-auto shrink-0 text-caption text-muted">
-                    {lineCount(f.content)} lines
-                  </span>
+                <li key={f.path}>
+                  <button
+                    type="button"
+                    title={`Open ${f.path}`}
+                    onClick={() => openFile(f.path)}
+                    className="flex h-[30px] w-full items-center gap-2 rounded-sm px-2 text-left text-body-sm text-ink-2 hover:bg-hover hover:text-ink"
+                  >
+                    <FileText
+                      aria-hidden
+                      strokeWidth={1.5}
+                      className="size-4 shrink-0 text-faint"
+                    />
+                    <span className="truncate">{f.path.split("/").pop()}</span>
+                    {f.path in edits ? (
+                      <span className="shrink-0 text-caption text-accent-ink">Edited</span>
+                    ) : null}
+                    <span className="ml-auto shrink-0 text-caption text-muted">
+                      {lineCount(f.content)} lines
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
+            {result.assumptions.length > 0 ? (
+              <div>
+                <p className="text-body-sm font-medium">Assumptions</p>
+                <ul className="mt-1 list-disc pl-5 text-body-sm text-muted">
+                  {result.assumptions.map((a) => (
+                    <li key={a}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {result.removedDependencies.length > 0 ? (
               <p className="text-body-sm text-muted">
                 Removed packages the preview cannot load: {result.removedDependencies.join(", ")}.

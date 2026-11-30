@@ -27,16 +27,16 @@ Copy `apps/web/.env.example` to `apps/web/.env.local` when a phase needs server 
 
 ## Scripts
 
-| Command                                   | What                                                      |
-| ----------------------------------------- | --------------------------------------------------------- |
-| `pnpm lint`                               | ESLint for web, type checks for the packages              |
-| `pnpm typecheck`                          | TypeScript in every package                               |
-| `pnpm test`                               | Unit tests (Vitest)                                       |
-| `pnpm build`                              | Builds every package                                      |
-| `pnpm --filter preview test:e2e`          | Compiles and renders examples in the sandbox (Playwright) |
-| `pnpm --filter web test:e2e`              | Screenshot input, settings and accessibility (Playwright) |
-| `pnpm --filter web measure`               | Real cost and time of a generation (uses your OpenAI key) |
-| `pnpm --filter @pixeltocode/tokens build` | Regenerates the CSS after editing `tokens.json`           |
+| Command                                   | What                                                        |
+| ----------------------------------------- | ----------------------------------------------------------- |
+| `pnpm lint`                               | ESLint for web, type checks for the packages                |
+| `pnpm typecheck`                          | TypeScript in every package                                 |
+| `pnpm test`                               | Unit tests (Vitest)                                         |
+| `pnpm build`                              | Builds every package                                        |
+| `pnpm --filter preview test:e2e`          | Compiles and renders examples in the sandbox (Playwright)   |
+| `pnpm --filter web test:e2e`              | Generation, preview, code edits, accessibility (Playwright) |
+| `pnpm --filter web measure`               | Real cost and time of a generation (uses your OpenAI key)   |
+| `pnpm --filter @pixeltocode/tokens build` | Regenerates the CSS after editing `tokens.json`             |
 
 ## Web app
 
@@ -51,7 +51,7 @@ Copy `apps/web/.env.example` to `apps/web/.env.local` when a phase needs server 
 
 - **Checks**: the request origin, the visitor's quota (5 a day and 3 a minute by default, keyed by a salted hash of the IP) and the monthly budget. Generation stops before a call could take the month over `MONTHLY_BUDGET_USD` (18 by default). Keep a hard limit in the OpenAI dashboard as well.
 - **Image**: type checked from its bytes, 5 MB at most, re-encoded with sharp at 2048 px on the longest side, which also drops metadata. Nothing is written to disk.
-- **Provider**: `MODEL_PROVIDER` picks the model service. `gemini` uses Google Gemini through its OpenAI-compatible Chat Completions endpoint, with the same JSON schema (if the endpoint refuses the schema, it falls back to JSON mode with the schema in the instructions). Its free tier costs nothing, so its prices default to 0. `openai` (the default) uses the settings below.
+- **Provider**: `MODEL_PROVIDER` picks the model service. `gemini` uses Google's Gemini API (`generateContent`) in JSON mode with minimal thinking. The schema is given in the instructions and the answer is validated like any other; `GEMINI_STRICT_SCHEMA=1` also sends it as a decoding constraint, which was slow or stuck on the free tier. Run `node apps/web/scripts/gemini-check.mjs` to check a key and the models it can use. Its free tier costs nothing, so its prices default to 0. `openai` (the default) uses the settings below.
 - **Model**: OpenAI Responses API with a strict JSON schema (`ModelOutput` in `packages/schema`), `store: false`, a timeout and an output token cap. The model and its prices come from the environment.
 - **Validation**: the answer is parsed with Zod, then each framework adapter checks paths, the entry file, at most 12 files, and keeps only allow-listed dependencies at pinned versions. An unusable answer gets one retry.
 - **Cost**: computed from the tokens OpenAI reports for each call and added to the monthly counter, retries included.
@@ -66,6 +66,7 @@ Generated code never runs on the app origin or on the server. The web app sends 
 - The iframe uses `sandbox="allow-scripts allow-forms"` without `allow-same-origin`, so it has an opaque origin: no cookies, no storage, no access to the parent.
 - The sandbox page has a Content Security Policy with `connect-src 'none'` and `form-action 'none'`: generated code cannot call the network or submit a form anywhere. `allow-forms` is only there so that `submit` events reach the component.
 - Angular is compiled in the browser with TypeScript `transpileModule` and the Angular JIT compiler. Two source transforms make generated code work in JIT mode: `templateUrl` and `styleUrl` are inlined, and signal `input()`, `model()` and `output()` get the matching decorator metadata.
+- In the workspace, the Preview tab embeds the sandbox (`apps/web/src/features/preview`) and the Code tab shows the files in an editor (`apps/web/src/features/code`). Hand edits re-render the preview after a short pause and can be reset per file. Only Angular renders for now; the other frameworks open on the Code tab.
 - `apps/preview/spike.html` (built with `pnpm --filter preview build:spike`) is a development harness that plays the role of the web app.
 
 Run the sandbox tests with an installed Chrome instead of the Playwright build:
