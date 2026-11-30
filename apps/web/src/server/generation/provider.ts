@@ -25,6 +25,8 @@ export interface ProviderResponse {
 
 export class ProviderTimeoutError extends Error {}
 export class ProviderError extends Error {}
+/** The model service is overloaded or rate limited: worth trying again a bit later. */
+export class ProviderBusyError extends ProviderError {}
 
 /** The one interface the pipeline knows. Implemented for OpenAI and Google Gemini. */
 export interface ModelProvider {
@@ -90,6 +92,9 @@ export function createOpenAIProvider(options: OpenAIProviderOptions): ModelProvi
         if (err instanceof OpenAI.APIConnectionTimeoutError) {
           throw new ProviderTimeoutError("The model did not answer in time");
         }
+        if (err instanceof OpenAI.APIError && BUSY_STATUSES.has(err.status ?? 0)) {
+          throw new ProviderBusyError(`OpenAI returned status ${err.status}`);
+        }
         if (err instanceof OpenAI.APIError) {
           // Only the status is kept: the raw message can echo request details.
           throw new ProviderError(`OpenAI returned status ${err.status ?? "unknown"}`);
@@ -103,13 +108,23 @@ export function createOpenAIProvider(options: OpenAIProviderOptions): ModelProvi
 export interface GeminiProviderOptions {
   apiKey: string;
   model: string;
+  /** Tried in order when the main model is busy (429, 500, 503, 504) and stays busy after a retry. */
+  fallbackModels?: string[];
   reasoningEffort: "none" | "low" | "medium" | "high";
   /** Send the JSON schema as a decoding constraint. Off by default: it made free-tier calls hang. */
   strictSchema: boolean;
   baseURL?: string;
+  /** Total time for one generate call, retries and fallbacks included. */
   timeoutMs: number;
   maxOutputTokens: number;
+  /** Pause before the main model is tried again. Tests set it to 0. */
+  busyRetryDelayMs?: number;
 }
+
+/** Statuses that mean "overloaded or rate limited, try again later". */
+const BUSY_STATUSES = new Set([429, 500, 503, 504]);
+/** A retry or fallback starts only when at least this much of the time budget is left. */
+const MIN_ATTEMPT_MS = 15_000;
 
 /** Google's own Gemini API (generateContent). */
 export const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
@@ -141,15 +156,23 @@ class GeminiHttpError extends Error {
 }
 
 export function createGeminiProvider(options: GeminiProviderOptions): ModelProvider {
-  const url = `${options.baseURL ?? GEMINI_BASE_URL}/models/${encodeURIComponent(options.model)}:generateContent`;
+  const base = options.baseURL ?? GEMINI_BASE_URL;
+  const fallbacks = [...new Set(options.fallbackModels ?? [])].filter((m) => m !== options.model);
+  // The main model, the main model again after a pause, then each fallback model.
+  const plan = [options.model, options.model, ...fallbacks];
+  const retryDelay = options.busyRetryDelayMs ?? 2_000;
   // By default the schema goes in the instructions and Gemini is asked for plain JSON; the
   // pipeline validates the answer and retries once. With strictSchema, the schema constrains
   // decoding, and a refused request shape falls back to the plain form.
   let simple = !options.strictSchema;
-  const log = (status: number | null, message: string, outcome: string) =>
-    logGeminiError(options.model, status, message, outcome);
 
-  async function call(request: ProviderRequest, plain: boolean, signal?: AbortSignal) {
+  async function call(
+    model: string,
+    request: ProviderRequest,
+    plain: boolean,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ) {
     const comma = request.imageDataUrl.indexOf(",");
     const mimeType = request.imageDataUrl.slice(5, request.imageDataUrl.indexOf(";"));
     const text = request.retryNote ? `${request.user}\n\n${request.retryNote}` : request.user;
@@ -179,8 +202,8 @@ export function createGeminiProvider(options: GeminiProviderOptions): ModelProvi
         ...(plain ? {} : { responseJsonSchema: OUTPUT_SCHEMA }),
       },
     };
-    const timeout = AbortSignal.timeout(options.timeoutMs);
-    const res = await fetch(url, {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const res = await fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": options.apiKey },
       body: JSON.stringify(body),
@@ -199,18 +222,53 @@ export function createGeminiProvider(options: GeminiProviderOptions): ModelProvi
     return (await res.json()) as GeminiAnswer;
   }
 
+  async function callModel(
+    model: string,
+    request: ProviderRequest,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ) {
+    try {
+      return await call(model, request, simple, timeoutMs, signal);
+    } catch (err) {
+      if (simple || !(err instanceof GeminiHttpError) || err.status !== 400) throw err;
+      logGeminiError(model, err.status, err.detail, "retrying with plain JSON");
+      simple = true;
+      return await call(model, request, true, timeoutMs, signal);
+    }
+  }
+
+  async function answerWithRetries(request: ProviderRequest, signal?: AbortSignal) {
+    const deadline = Date.now() + options.timeoutMs;
+    let last: GeminiHttpError | null = null;
+    for (let i = 0; i < plan.length; i++) {
+      const model = plan[i] as string;
+      if (i > 0) {
+        // A 429 is a quota on this model: trying it again right away does not help.
+        if (i === 1 && last?.status === 429) continue;
+        const wait = i === 1 ? retryDelay : 0;
+        if (deadline - Date.now() - wait < MIN_ATTEMPT_MS) break;
+        if (wait > 0) await sleep(wait, signal);
+      }
+      try {
+        return await callModel(model, request, deadline - Date.now(), signal);
+      } catch (err) {
+        if (!(err instanceof GeminiHttpError)) throw err;
+        // A fallback model the key cannot use is skipped.
+        const skippable = BUSY_STATUSES.has(err.status) || (i >= 2 && err.status === 404);
+        if (!skippable) throw err;
+        const next = plan[i + 1];
+        logGeminiError(model, err.status, err.detail, next ? `trying ${next}` : "failed");
+        if (BUSY_STATUSES.has(err.status) || !last) last = err;
+      }
+    }
+    throw new ProviderBusyError(last ? last.message : "Gemini is busy");
+  }
+
   return {
     async generate(request, signal) {
       try {
-        let answer: GeminiAnswer;
-        try {
-          answer = await call(request, simple, signal);
-        } catch (err) {
-          if (simple || !(err instanceof GeminiHttpError) || err.status !== 400) throw err;
-          log(err.status, err.detail, "retrying with plain JSON");
-          simple = true;
-          answer = await call(request, true, signal);
-        }
+        const answer = await answerWithRetries(request, signal);
         const candidate = answer.candidates?.[0];
         const usage = answer.usageMetadata;
         return {
@@ -227,19 +285,38 @@ export function createGeminiProvider(options: GeminiProviderOptions): ModelProvi
           },
         };
       } catch (err) {
+        if (err instanceof ProviderError) throw err;
         if (err instanceof Error && err.name === "TimeoutError") {
-          log(null, `no answer after ${options.timeoutMs} ms`, "failed");
+          logGeminiError(options.model, null, `no answer after ${options.timeoutMs} ms`, "failed");
           throw new ProviderTimeoutError("The model did not answer in time");
         }
         if (err instanceof GeminiHttpError) {
-          log(err.status, err.detail, "failed");
+          logGeminiError(options.model, err.status, err.detail, "failed");
           throw new ProviderError(err.message);
         }
-        log(null, err instanceof Error ? `${err.name}: ${err.message}` : "unknown", "failed");
+        const message = err instanceof Error ? `${err.name}: ${err.message}` : "unknown";
+        logGeminiError(options.model, null, message, "failed");
         throw new ProviderError(err instanceof Error ? err.name : "Unknown provider error");
       }
     },
   };
+}
+
+/** Waits, but stops early when the request is cancelled. */
+function sleep(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const done = () => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", stop, { once: true });
+  });
 }
 
 /**
