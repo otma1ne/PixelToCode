@@ -91,6 +91,45 @@ describe("runGeneration", () => {
     expect(provider.notes[1]).toMatch(/not valid JSON/);
   });
 
+  it("accepts a fenced answer and fills left-out lists", async () => {
+    const { subcomponents, dependencies, assumptions, ...rest } = ANGULAR_OUTPUT;
+    void subcomponents;
+    void dependencies;
+    void assumptions;
+    const text = "Here it is:\n```json\n" + JSON.stringify(rest) + "\n```";
+    const provider = fakeProvider(ok(text));
+    const events = await collect(runGeneration(input, deps(provider)));
+    expect(events.at(-1)?.type).toBe("result");
+    expect(provider.calls).toBe(1);
+  });
+
+  it("repairs raw line breaks, stray backslashes and trailing commas inside the answer", async () => {
+    const file = ANGULAR_OUTPUT.files[0];
+    const content = JSON.stringify(file?.content ?? "")
+      .slice(1, -1)
+      .replaceAll("\\n", "\n");
+    const text = JSON.stringify({
+      ...ANGULAR_OUTPUT,
+      files: [{ path: "PLACEHOLDER", content: "C" }],
+    })
+      .replace('"PLACEHOLDER"', JSON.stringify(file?.path))
+      .replace('"C"', `"${content} /* \\d+ */ <p class="note">Hi</p>",`);
+    expect(() => JSON.parse(text)).toThrow();
+    const provider = fakeProvider(ok(text), ok(JSON.stringify(ANGULAR_OUTPUT)));
+    const events = await collect(runGeneration(input, deps(provider)));
+    expect(provider.calls).toBe(1);
+    expect(events.at(-1)?.type).toBe("result");
+  });
+
+  it("names the failing fields in the retry note", async () => {
+    const provider = fakeProvider(
+      ok(JSON.stringify({ ...ANGULAR_OUTPUT, files: "nope" })),
+      ok(JSON.stringify(ANGULAR_OUTPUT)),
+    );
+    await collect(runGeneration(input, deps(provider)));
+    expect(provider.notes[1]).toMatch(/files: /);
+  });
+
   it("gives up after a second unusable answer and still counts the spend", async () => {
     const limits = createMemoryLimitStore({ perDay: 5, perMinute: 3 });
     const bad = { ...ANGULAR_OUTPUT, files: [{ path: "../x.ts", content: "" }] };

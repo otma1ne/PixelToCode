@@ -47,16 +47,102 @@ export interface PipelineSummary {
 
 type ParseOutcome = { ok: true; value: NormalizedOutput } | { ok: false; problem: string };
 
+/**
+ * The JSON object in a model answer. Tolerates a Markdown fence or text around the object,
+ * which models sometimes add in plain JSON mode.
+ */
+export function extractJson(text: string): string {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const body = fenced?.[1] ?? trimmed;
+  const start = body.indexOf("{");
+  const end = body.lastIndexOf("}");
+  return start >= 0 && end > start ? body.slice(start, end + 1) : body;
+}
+
+/**
+ * Fixes the JSON mistakes models make when code sits inside strings: unescaped quotes (as in
+ * HTML attributes), raw line breaks and tabs, backslashes before characters JSON cannot escape
+ * (from regexes or CSS), and trailing commas.
+ */
+export function repairJson(text: string): string {
+  const out: string[] = [];
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if (inString) {
+      if (c === "\\") {
+        const next = text[i + 1] ?? "";
+        if ('"\\/bfnrtu'.includes(next) && next !== "") {
+          out.push(c, next);
+          i++;
+        } else {
+          out.push("\\\\");
+        }
+      } else if (c === '"') {
+        // A quote that does not end the value (as in class="card") is part of the code.
+        const after = text.slice(i + 1).trimStart()[0];
+        if (after === undefined || ",}]:".includes(after)) {
+          inString = false;
+          out.push(c);
+        } else {
+          out.push('\\"');
+        }
+      } else if (c === "\n") out.push("\\n");
+      else if (c === "\r") out.push("\\r");
+      else if (c === "\t") out.push("\\t");
+      else if (c < " ") out.push(`\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+      else out.push(c);
+    } else if (c === '"') {
+      inString = true;
+      out.push(c);
+    } else if (c === ",") {
+      const rest = text.slice(i + 1).trimStart();
+      if (!rest.startsWith("}") && !rest.startsWith("]")) out.push(c);
+    } else out.push(c);
+  }
+  return out.join("");
+}
+
+function parseJson(text: string): unknown {
+  const raw = extractJson(text);
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return JSON.parse(repairJson(raw));
+  }
+}
+
+/** The optional lists may be left out by models without a schema constraint. */
+function withListDefaults(json: unknown): unknown {
+  if (!json || typeof json !== "object" || Array.isArray(json)) return json;
+  const value = json as Record<string, unknown>;
+  return {
+    ...value,
+    subcomponents: value.subcomponents ?? [],
+    dependencies: value.dependencies ?? [],
+    assumptions: value.assumptions ?? [],
+  };
+}
+
 function parse(response: ProviderResponse, settings: GenerationSettings): ParseOutcome {
   if (response.incomplete) return { ok: false, problem: "the answer was cut before the end" };
   let json: unknown;
   try {
-    json = JSON.parse(response.text);
-  } catch {
-    return { ok: false, problem: "the answer was not valid JSON" };
+    json = parseJson(response.text);
+  } catch (err) {
+    // The parser message gives the position, not the content.
+    const where = err instanceof Error ? ` (${err.message.slice(0, 120)})` : "";
+    return { ok: false, problem: `the answer was not valid JSON${where}` };
   }
-  const output = ModelOutput.safeParse(json);
-  if (!output.success) return { ok: false, problem: "the answer did not match the schema" };
+  const output = ModelOutput.safeParse(withListDefaults(json));
+  if (!output.success) {
+    const fields = output.error.issues
+      .slice(0, 5)
+      .map((i) => `${i.path.join(".") || "root"}: ${i.message}`)
+      .join("; ");
+    return { ok: false, problem: `the answer did not match the schema (${fields})` };
+  }
   try {
     return { ok: true, value: normalizeOutput(output.data, settings) };
   } catch (err) {
@@ -174,6 +260,16 @@ export async function* runGeneration(
     yield begin("validate");
     const parsed = parse(response, input.settings);
     if (!parsed.ok) {
+      // Why the answer was refused, for the server log: field names and rules, never the code.
+      console.warn(
+        JSON.stringify({
+          event: "invalid_output",
+          attempt: attempts,
+          problem: parsed.problem.slice(0, 400),
+          answerLength: response.text.length,
+          startsWithBrace: response.text.trimStart().startsWith("{"),
+        }),
+      );
       if (attempts < 2) {
         note = retryNote(parsed.problem);
         continue;

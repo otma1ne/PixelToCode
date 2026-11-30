@@ -58,8 +58,11 @@ function providerFrom(env: ServerEnv): ModelProvider | null {
     return createGeminiProvider({
       apiKey: env.GEMINI_API_KEY,
       model: env.GEMINI_MODEL,
+      reasoningEffort: env.GEMINI_REASONING_EFFORT,
+      strictSchema: env.GEMINI_STRICT_SCHEMA,
       baseURL: env.GEMINI_BASE_URL,
       ...common,
+      timeoutMs: env.GEMINI_TIMEOUT_MS,
     });
   }
   if (!env.OPENAI_API_KEY || !env.OPENAI_MODEL) return null;
