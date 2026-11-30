@@ -117,6 +117,11 @@ export interface GeminiProviderOptions {
   /** Total time for one generate call, retries and fallbacks included. */
   timeoutMs: number;
   maxOutputTokens: number;
+  /**
+   * Time limit of one call to the main model when fallback models are set, so a call that hangs
+   * still leaves time for a fallback. Default 50 s.
+   */
+  mainTimeoutMs?: number;
   /** Pause before the main model is tried again. Tests set it to 0. */
   busyRetryDelayMs?: number;
 }
@@ -161,6 +166,7 @@ export function createGeminiProvider(options: GeminiProviderOptions): ModelProvi
   // The main model, the main model again after a pause, then each fallback model.
   const plan = [options.model, options.model, ...fallbacks];
   const retryDelay = options.busyRetryDelayMs ?? 2_000;
+  const mainTimeout = options.mainTimeoutMs ?? 50_000;
   // By default the schema goes in the instructions and Gemini is asked for plain JSON; the
   // pipeline validates the answer and retries once. With strictSchema, the schema constrains
   // decoding, and a refused request shape falls back to the plain form.
@@ -240,29 +246,46 @@ export function createGeminiProvider(options: GeminiProviderOptions): ModelProvi
 
   async function answerWithRetries(request: ProviderRequest, signal?: AbortSignal) {
     const deadline = Date.now() + options.timeoutMs;
-    let last: GeminiHttpError | null = null;
+    let busy: GeminiHttpError | null = null;
+    // Why the previous attempt failed: an HTTP status, or "timeout".
+    let lastFailure: number | "timeout" | null = null;
     for (let i = 0; i < plan.length; i++) {
       const model = plan[i] as string;
       if (i > 0) {
-        // A 429 is a quota on this model: trying it again right away does not help.
-        if (i === 1 && last?.status === 429) continue;
+        // A quota (429) or a model that did not answer at all: trying it again right away does not help.
+        if (i === 1 && (lastFailure === 429 || lastFailure === "timeout")) continue;
         const wait = i === 1 ? retryDelay : 0;
         if (deadline - Date.now() - wait < MIN_ATTEMPT_MS) break;
         if (wait > 0) await sleep(wait, signal);
       }
+      const remaining = deadline - Date.now();
+      // The main model gets part of the budget, so a hanging call leaves time for a fallback.
+      const limit = i < 2 && fallbacks.length > 0 ? Math.min(remaining, mainTimeout) : remaining;
+      const next = plan[i + 1];
       try {
-        return await callModel(model, request, deadline - Date.now(), signal);
+        return await callModel(model, request, limit, signal);
       } catch (err) {
+        if (err instanceof Error && err.name === "TimeoutError" && !signal?.aborted) {
+          logGeminiError(
+            model,
+            null,
+            `no answer after ${limit} ms`,
+            next ? `trying ${next}` : "failed",
+          );
+          lastFailure = "timeout";
+          continue;
+        }
         if (!(err instanceof GeminiHttpError)) throw err;
         // A fallback model the key cannot use is skipped.
         const skippable = BUSY_STATUSES.has(err.status) || (i >= 2 && err.status === 404);
         if (!skippable) throw err;
-        const next = plan[i + 1];
         logGeminiError(model, err.status, err.detail, next ? `trying ${next}` : "failed");
-        if (BUSY_STATUSES.has(err.status) || !last) last = err;
+        lastFailure = err.status;
+        if (BUSY_STATUSES.has(err.status)) busy = err;
       }
     }
-    throw new ProviderBusyError(last ? last.message : "Gemini is busy");
+    if (busy) throw new ProviderBusyError(busy.message);
+    throw new ProviderTimeoutError("The model did not answer in time");
   }
 
   return {
@@ -285,7 +308,7 @@ export function createGeminiProvider(options: GeminiProviderOptions): ModelProvi
           },
         };
       } catch (err) {
-        if (err instanceof ProviderError) throw err;
+        if (err instanceof ProviderError || err instanceof ProviderTimeoutError) throw err;
         if (err instanceof Error && err.name === "TimeoutError") {
           logGeminiError(options.model, null, `no answer after ${options.timeoutMs} ms`, "failed");
           throw new ProviderTimeoutError("The model did not answer in time");

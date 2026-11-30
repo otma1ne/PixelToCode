@@ -292,6 +292,7 @@ describe("POST /api/generate with Gemini", () => {
     // A 429 is not retried on the same model.
     expect(models).toEqual([
       "gemini-3.5-flash:generateContent",
+      "gemini-flash-lite-latest:generateContent",
       "gemini-3.5-flash-lite:generateContent",
       "gemini-3-flash-preview:generateContent",
     ]);
