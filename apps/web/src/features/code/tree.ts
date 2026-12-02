@@ -41,3 +41,74 @@ export function fileName(path: string): string {
 }
 
 export { dirOf };
+
+export interface TreeDir {
+  kind: "dir";
+  /** One folder name, or several joined by "/" when they hold nothing else. */
+  name: string;
+  path: string;
+  dirs: TreeDir[];
+  files: TreeFile[];
+}
+
+export interface TreeFile {
+  kind: "file";
+  name: string;
+  path: string;
+}
+
+/**
+ * The files as nested folders, sorted by name. A chain of folders that only hold one folder
+ * is shown as one row, as in "src/app/invite-members-card".
+ */
+export function buildTree(paths: readonly string[]): TreeDir {
+  const root: TreeDir = { kind: "dir", name: "", path: "", dirs: [], files: [] };
+  for (const path of paths) {
+    const parts = path.split("/");
+    let node = root;
+    parts.slice(0, -1).forEach((part, i) => {
+      const dirPath = parts.slice(0, i + 1).join("/");
+      let next = node.dirs.find((d) => d.path === dirPath);
+      if (!next) {
+        next = { kind: "dir", name: part, path: dirPath, dirs: [], files: [] };
+        node.dirs.push(next);
+      }
+      node = next;
+    });
+    node.files.push({ kind: "file", name: parts[parts.length - 1] as string, path });
+  }
+  const compact = (dir: TreeDir): TreeDir => {
+    let d = dir;
+    while (d !== root && d.files.length === 0 && d.dirs.length === 1) {
+      const child = d.dirs[0] as TreeDir;
+      d = { ...child, name: `${d.name}/${child.name}` };
+    }
+    return {
+      ...d,
+      dirs: d.dirs.map(compact).sort((a, b) => a.name.localeCompare(b.name)),
+      files: [...d.files].sort((a, b) => a.name.localeCompare(b.name)),
+    };
+  };
+  return compact(root);
+}
+
+export type TreeRow = (TreeDir | TreeFile) & { depth: number };
+
+/** The rows to draw, skipping the contents of closed folders. */
+export function treeRows(root: TreeDir, closed: ReadonlySet<string>): TreeRow[] {
+  const rows: TreeRow[] = [];
+  const walk = (dir: TreeDir, depth: number) => {
+    for (const d of dir.dirs) {
+      rows.push({ ...d, depth });
+      if (!closed.has(d.path)) walk(d, depth + 1);
+    }
+    for (const f of dir.files) rows.push({ ...f, depth });
+  };
+  walk(root, 0);
+  return rows;
+}
+
+/** Every folder path, to close them all at once. */
+export function allDirs(root: TreeDir): string[] {
+  return root.dirs.flatMap((d) => [d.path, ...allDirs(d)]);
+}

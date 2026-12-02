@@ -1,34 +1,25 @@
 "use client";
 
-import { FRAMEWORK_LABELS } from "@pixeltocode/schema";
-import {
-  CircleAlert,
-  Code,
-  Image as ImageIcon,
-  Maximize2,
-  Minimize2,
-  Monitor,
-  RefreshCw,
-  Smartphone,
-  Tablet,
-} from "lucide-react";
+import { FRAMEWORK_LABELS, STYLE_LABELS } from "@pixeltocode/schema";
+import { Code, Image as ImageIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
-import { Steps } from "@/components/ui/steps";
+import { Resizer } from "@/components/ui/resizer";
+import type { SegmentedOption } from "@/components/ui/segmented-control";
 import { CodeView } from "@/features/code/code-view";
 import { CompareStage } from "@/features/compare/compare-stage";
-import { screenshotViewport } from "@/features/compare/geometry";
-import { stepItems } from "@/features/generation/present";
+import { EXAMPLES } from "@/features/examples/examples";
+import { FailureBar, FailureView, type FailureActions } from "@/features/generation/failure-view";
+import { GenerationProgress } from "@/features/generation/progress";
 import { PreviewStage } from "@/features/preview/preview-stage";
 import { hasPreview, VIEWPORTS, type ViewportId } from "@/features/preview/support";
-import { ExampleChip } from "@/features/screenshot/example-chip";
-import { activeFile, currentFiles, type ResultView } from "./model";
+import { useModKeyLabel } from "@/features/screenshot/hooks";
+import { useMedia } from "@/lib/use-media";
+import { useOnline } from "@/lib/use-online";
+import { SPLIT, useLayout } from "./layout";
+import { activeFile, canGenerate, currentFiles, type ResultView } from "./model";
+import { ResultToolbar } from "./result-toolbar";
 import { useWorkspace } from "./store";
-
-type ViewOption = ResultView;
-
-const VIEWPORT_ICONS = { desktop: Monitor, tablet: Tablet, mobile: Smartphone } as const;
 
 function useFullscreen(ref: React.RefObject<HTMLElement | null>) {
   const [on, setOn] = useState(false);
@@ -55,9 +46,9 @@ function Centered({
   children?: ReactNode;
 }) {
   return (
-    <div className="grid w-full max-w-[380px] justify-items-center gap-2">
+    <div className="grid w-full max-w-[400px] justify-items-center gap-2">
       {icon ? (
-        <span className="mb-1.5 grid size-12 place-items-center rounded-lg border border-line bg-panel text-muted">
+        <span className="mb-1 grid size-12 place-items-center rounded-lg border border-line bg-panel text-ink-3">
           {icon}
         </span>
       ) : null}
@@ -67,56 +58,123 @@ function Centered({
   );
 }
 
+const VIEW_KEYS: Record<string, ResultView> = {
+  "1": "preview",
+  "2": "code",
+  "3": "split",
+  "4": "compare",
+};
+
 /** The result side: toolbar, then the preview, the code, or the state of the current generation. */
-export function ResultPanel() {
+export function ResultPanel({
+  onChooseFile,
+  onEditSettings,
+}: {
+  onChooseFile: () => void;
+  onEditSettings: () => void;
+}) {
   const workspace = useWorkspace();
-  const { screenshot, phase, steps, result, request, view, edits } = workspace;
+  const { screenshot, phase, result, request, view, edits, failure, settings } = workspace;
+  const online = useOnline();
+  const mod = useModKeyLabel();
+  const narrow = useMedia("(max-width: 720px)");
+  const layout = useLayout();
   const framework = request ? FRAMEWORK_LABELS[request.framework] : "";
   const previewable = request ? hasPreview(request.framework) : false;
   const files = useMemo(() => currentFiles({ result, edits }), [result, edits]);
   const edited = useMemo(() => new Set(Object.keys(edits)), [edits]);
   const openPath = activeFile(workspace);
-  const [viewport, setViewport] = useState<ViewportId>("desktop");
+  // Phones start on the phone viewport; the component viewport stays separate from the app width.
+  const [viewportChoice, setViewport] = useState<ViewportId | null>(null);
+  const viewport = viewportChoice ?? (narrow ? "mobile" : "desktop");
   const [reloadKey, setReloadKey] = useState(0);
   const canvas = useRef<HTMLDivElement>(null);
+  const split = useRef<HTMLDivElement>(null);
   const [fullscreen, toggleFullscreen] = useFullscreen(canvas);
 
-  const showing = phase !== "generating" && result ? view : null;
-  const canCompare = Boolean(result && previewable && screenshot);
-  const showsCompare = showing === "compare" && canCompare;
+  const done = phase !== "generating" && result !== null && request !== null;
+  const canCompare = Boolean(done && previewable && screenshot);
+  // Split needs room for two panes; on a phone it shows the preview.
+  let showing: ResultView | null = done ? view : null;
+  if (showing === "split" && (narrow || !previewable)) showing = previewable ? "preview" : "code";
   // Compare falls back to the preview when the screenshot was too large to keep after a reload.
-  const showsPreview =
-    (showing === "preview" || (showing === "compare" && !canCompare)) && previewable;
-  /** Refresh and fullscreen work on anything rendered by the sandbox. */
-  const rendered = showsPreview || showsCompare;
-  const viewportWidth = VIEWPORTS.find((v) => v.id === viewport)?.width ?? 1280;
+  if (showing === "compare" && !canCompare) showing = previewable ? "preview" : "code";
+  if (showing === "preview" && !previewable) showing = null;
+  const rendered = showing === "preview" || showing === "split" || showing === "compare";
+  const vp = VIEWPORTS.find((v) => v.id === viewport) ?? VIEWPORTS[0];
 
-  const views: SegmentedOption<ViewOption>[] = [
+  useEffect(() => {
+    if (!done) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=true], .cm-editor")) return;
+      const next = VIEW_KEYS[e.key];
+      if (next) workspace.setView(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [done, workspace]);
+
+  const disabledHint = done ? undefined : "Generate a component first";
+  const views: SegmentedOption<ResultView>[] = [
     {
       value: "preview",
       label: "Preview",
-      disabled: !result || !previewable,
-      hint: result && !previewable ? `The ${framework} preview is not available yet` : undefined,
+      tip: "Preview",
+      kbd: "1",
+      disabled: !done || !previewable,
+      hint: done && !previewable ? `The ${framework} preview is not available yet` : disabledHint,
     },
-    { value: "code", label: "Code", disabled: !result },
+    { value: "code", label: "Code", tip: "Code", kbd: "2", disabled: !done, hint: disabledHint },
+    {
+      value: "split",
+      label: "Split",
+      tip: "Code and preview side by side",
+      kbd: "3",
+      disabled: !done || !previewable,
+      hint: disabledHint,
+      className: "max-[720px]:hidden",
+    },
     {
       value: "compare",
       label: "Compare",
+      tip: "Compare with the screenshot",
+      kbd: "4",
       disabled: !canCompare,
-      hint: result && !canCompare ? "Compare needs the screenshot and a preview" : undefined,
+      hint: done && !canCompare ? "Compare needs the screenshot and a preview" : disabledHint,
     },
   ];
 
-  let body: ReactNode;
-  if (phase === "generating") {
-    body = (
-      <Centered title={`Generating ${framework} component`}>
-        <p className="text-body text-muted">Each step appears as the server finishes it.</p>
-        <Steps items={stepItems(steps)} className="mt-2 w-[280px] text-left" />
-      </Centered>
-    );
-  } else if (result && request && showing === "code" && openPath) {
-    body = (
+  const actions: FailureActions = {
+    canRetry: canGenerate(workspace) && online,
+    onRetry: () => void workspace.generate(),
+    onChangeSettings: onEditSettings,
+    onChooseFile,
+    onOpenExample: () => {
+      const example = EXAMPLES[0];
+      if (example) workspace.openExample(example);
+    },
+  };
+
+  const preview = (labelled: boolean) =>
+    result && request ? (
+      <PreviewStage
+        framework={request.framework}
+        style={request.style}
+        entry={result.entry}
+        files={files}
+        viewportWidth={vp.width}
+        viewportLabel={labelled ? vp.label : undefined}
+        zoom={layout.zoom}
+        reloadKey={reloadKey}
+        onReload={() => setReloadKey((k) => k + 1)}
+        onOpenFile={workspace.openFile}
+      />
+    ) : null;
+
+  const code = (inSplit: boolean) =>
+    openPath ? (
       <CodeView
         files={files}
         active={openPath}
@@ -124,9 +182,40 @@ export function ResultPanel() {
         onOpen={workspace.openFile}
         onEdit={workspace.editFile}
         onReset={workspace.resetFile}
+        inSplit={inSplit}
       />
+    ) : null;
+
+  let body: ReactNode;
+  if (phase === "generating") {
+    body = <GenerationProgress />;
+  } else if (done && showing === "code") {
+    body = code(false);
+  } else if (done && showing === "split") {
+    body = (
+      <div
+        ref={split}
+        className="absolute inset-0 grid"
+        style={{
+          gridTemplateColumns: `minmax(0,${layout.split}fr) 0 minmax(0,${1 - layout.split}fr)`,
+        }}
+      >
+        <div className="relative min-w-0 border-r border-line">{code(true)}</div>
+        <Resizer
+          label="Resize code and preview"
+          value={layout.split}
+          min={SPLIT.min}
+          max={SPLIT.max}
+          step={0.02}
+          valueText={`${Math.round(layout.split * 100)}% code`}
+          fromDelta={(start, dx) => start + dx / (split.current?.clientWidth || 1)}
+          onChange={(v) => layout.set({ split: v })}
+          onReset={() => layout.set({ split: SPLIT.initial })}
+        />
+        <div className="relative min-w-0 bg-canvas">{preview(true)}</div>
+      </div>
     );
-  } else if (result && request && screenshot && showsCompare) {
+  } else if (done && screenshot && showing === "compare" && request && result) {
     body = (
       <CompareStage
         screenshot={screenshot}
@@ -137,142 +226,91 @@ export function ResultPanel() {
         reloadKey={reloadKey}
       />
     );
-  } else if (result && request && showsPreview) {
-    body = (
-      <PreviewStage
-        framework={request.framework}
-        style={request.style}
-        entry={result.entry}
-        files={files}
-        viewportWidth={viewportWidth}
-        reloadKey={reloadKey}
-        onReload={() => setReloadKey((k) => k + 1)}
-        onOpenFile={workspace.openFile}
-      />
-    );
-  } else if (result && request) {
+  } else if (done && showing === "preview") {
+    body = preview(true);
+  } else if (done) {
     body = (
       <Centered
         icon={<Code aria-hidden strokeWidth={1.5} className="size-5" />}
         title={`The ${framework} preview is not available yet`}
       >
-        <p className="text-body text-muted">Your {framework} code is ready in the Code tab.</p>
+        <p className="text-body text-ink-2">Your {framework} code is ready in the Code view.</p>
         <Button className="mt-2" onClick={() => workspace.setView("code")}>
           Open the code
         </Button>
       </Centered>
     );
-  } else if (phase === "failed" || phase === "limitReached") {
+  } else if (failure) {
+    body = <FailureView failure={failure} {...actions} />;
+  } else if (screenshot) {
     body = (
       <Centered
-        icon={<CircleAlert aria-hidden strokeWidth={1.5} className="size-5" />}
-        title="Nothing to show"
+        icon={<Code aria-hidden strokeWidth={1.5} className="size-5" />}
+        title="Ready to generate"
       >
-        <p className="text-body text-muted">
-          The last generation did not finish. Details are on the left.
+        <p className="text-body text-ink-2">
+          {FRAMEWORK_LABELS[settings.framework]} · {STYLE_LABELS[settings.style]} ·{" "}
+          {screenshot.name}
+        </p>
+        <p className="text-caption text-muted">
+          Use Generate on the left, or press {mod}+↵. Each run uses one of your daily generations.
         </p>
       </Centered>
     );
   } else {
     body = (
       <Centered
-        icon={
-          screenshot ? (
-            <Code aria-hidden strokeWidth={1.5} className="size-5" />
-          ) : (
-            <ImageIcon aria-hidden strokeWidth={1.5} className="size-5" />
-          )
-        }
-        title={screenshot ? "Ready to generate" : "Your component will appear here"}
+        icon={<ImageIcon aria-hidden strokeWidth={1.5} className="size-5" />}
+        title="Your component will appear here"
       >
-        <p className="text-body text-muted">
-          {screenshot
-            ? "Check the framework and styling on the left, then generate."
-            : "Upload a screenshot on the left, or start from an example."}
+        <p className="text-body text-ink-2">
+          Upload a screenshot on the left, or open a saved example.
         </p>
-        {screenshot ? null : <ExampleChip className="mt-2" />}
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          {EXAMPLES.map((example) => (
+            <button
+              key={example.id}
+              type="button"
+              onClick={() => workspace.openExample(example)}
+              className="inline-flex h-control items-center gap-2 rounded-full border border-line-strong bg-panel pr-3 pl-1 text-body-sm text-ink transition-colors duration-[120ms] hover:bg-hover"
+            >
+              <img
+                src={example.screenshot.src}
+                alt=""
+                className="h-6 w-9 rounded-full bg-white object-cover object-top"
+              />
+              {example.title}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-caption text-muted">
+          Examples are saved results, so they do not use a generation.
+        </p>
       </Centered>
     );
   }
 
   return (
-    <div className="grid h-full grid-rows-[52px_minmax(0,1fr)]">
-      <div className="flex min-w-0 items-center gap-2 border-b border-line px-2.5">
-        <SegmentedControl<ViewOption>
-          label="Result view"
-          value={showing === "code" ? "code" : showsCompare ? "compare" : "preview"}
-          options={views}
-          onChange={workspace.setView}
-        />
-        <div className="mx-auto flex h-control max-w-[420px] min-w-0 flex-1 items-center gap-2 rounded-md bg-raised px-2.5 text-body-sm text-muted max-[1024px]:hidden">
-          <Monitor aria-hidden strokeWidth={1.5} className="size-4" />
-          <span className="truncate font-medium text-ink-2">
-            {result ? `${result.componentName} · ${framework}` : "No component yet"}
-          </span>
-          {rendered ? (
-            <span className="ml-auto font-mono text-mono-sm whitespace-nowrap">
-              {showsCompare && screenshot ? screenshotViewport(screenshot).width : viewportWidth} px
-            </span>
-          ) : null}
-        </div>
-        <span className="hidden flex-1 max-[1024px]:block" />
-        <div className="flex items-center gap-1">
-          <div
-            role="group"
-            aria-label="Viewport"
-            className="inline-flex gap-0.5 rounded-md bg-raised p-[3px]"
-          >
-            {VIEWPORTS.map(({ id, label, width }) => {
-              const Icon = VIEWPORT_ICONS[id];
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  disabled={!showsPreview}
-                  aria-pressed={showsPreview && viewport === id}
-                  aria-label={`${label} · ${width} px`}
-                  title={`${label} · ${width} px`}
-                  onClick={() => setViewport(id)}
-                  className="grid h-[26px] w-8 place-items-center rounded-sm text-muted transition-colors duration-[120ms] hover:text-ink aria-pressed:bg-panel aria-pressed:text-ink disabled:opacity-40 disabled:hover:text-muted"
-                >
-                  <Icon aria-hidden strokeWidth={1.5} className="size-4" />
-                </button>
-              );
-            })}
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-control"
-            disabled={!rendered}
-            aria-label="Refresh preview"
-            title="Refresh preview"
-            onClick={() => setReloadKey((k) => k + 1)}
-          >
-            <RefreshCw aria-hidden strokeWidth={1.5} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-control"
-            disabled={!rendered}
-            aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen preview"}
-            title={fullscreen ? "Exit fullscreen" : "Fullscreen preview"}
-            onClick={toggleFullscreen}
-          >
-            {fullscreen ? (
-              <Minimize2 aria-hidden strokeWidth={1.5} />
-            ) : (
-              <Maximize2 aria-hidden strokeWidth={1.5} />
-            )}
-          </Button>
-        </div>
-      </div>
-
+    <div className="grid h-full grid-rows-[48px_minmax(0,1fr)]">
+      <ResultToolbar
+        showing={showing}
+        views={views}
+        onView={workspace.setView}
+        viewport={viewport}
+        onViewport={setViewport}
+        rendered={rendered}
+        fullscreen={fullscreen}
+        onFullscreen={toggleFullscreen}
+        onRefresh={() => setReloadKey((k) => k + 1)}
+        activePath={openPath}
+      />
       <div
         ref={canvas}
         className="relative grid min-h-0 place-items-center overflow-auto bg-canvas p-6 text-center"
       >
+        {done && failure ? (
+          <FailureBar failure={failure} onDismiss={workspace.dismissFailure} {...actions} />
+        ) : null}
         {body}
       </div>
     </div>

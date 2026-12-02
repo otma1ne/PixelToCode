@@ -1,0 +1,45 @@
+import { GenerationResult, GenerationSettings } from "@pixeltocode/schema";
+import type { Screenshot } from "@/features/workspace/model";
+import dashboard from "./data/dashboard.json";
+import invite from "./data/invite.json";
+import pricing from "./data/pricing.json";
+import signup from "./data/signup.json";
+
+export interface Example {
+  id: string;
+  title: string;
+  /** How much the screenshot asks of the model: Simple, Medium or Complex. */
+  level: string;
+  screenshot: Screenshot;
+  settings: GenerationSettings;
+  result: GenerationResult;
+}
+
+function load(raw: {
+  id: string;
+  title: string;
+  level: string;
+  screenshot: unknown;
+  settings: unknown;
+  result: unknown;
+}): Example {
+  return {
+    id: raw.id,
+    title: raw.title,
+    level: raw.level,
+    screenshot: raw.screenshot as Screenshot,
+    settings: GenerationSettings.parse(raw.settings),
+    result: GenerationResult.parse(raw.result),
+  };
+}
+
+/**
+ * Saved outputs for the example screenshots, stored in the repository. Opening one shows its
+ * preview and code without calling the model, so it never uses a visitor's generations.
+ * Refresh them with scripts/save-examples.mjs against a running app.
+ */
+export const EXAMPLES: readonly Example[] = [invite, pricing, signup, dashboard].map(load);
+
+export function exampleById(id: string): Example | undefined {
+  return EXAMPLES.find((e) => e.id === id);
+}

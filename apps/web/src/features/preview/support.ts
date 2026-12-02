@@ -30,3 +30,28 @@ export function fitViewport(
   const height = Math.max(0, canvas.height - STAGE_GUTTER * 2) / scale;
   return { scale, width: viewportWidth, height: Math.round(height) };
 }
+
+export type ZoomLevel = "fit" | 50 | 75 | 100;
+
+export const ZOOM_OPTIONS: readonly { value: ZoomLevel; label: string }[] = [
+  { value: "fit", label: "Fit to panel" },
+  { value: 50, label: "50%" },
+  { value: 75, label: "75%" },
+  { value: 100, label: "100%" },
+];
+
+/**
+ * Like fitViewport, but a fixed zoom keeps its scale even when the frame is wider than the
+ * canvas; `overflow` then says the canvas has to scroll sideways.
+ */
+export function zoomViewport(
+  viewportWidth: number,
+  canvas: { width: number; height: number },
+  zoom: ZoomLevel,
+): { scale: number; width: number; height: number; overflow: boolean } {
+  if (zoom === "fit") return { ...fitViewport(viewportWidth, canvas), overflow: false };
+  const scale = zoom / 100;
+  const height = Math.round(Math.max(0, canvas.height - STAGE_GUTTER * 2) / scale);
+  const overflow = viewportWidth * scale > Math.max(0, canvas.width - STAGE_GUTTER * 2);
+  return { scale, width: viewportWidth, height, overflow };
+}

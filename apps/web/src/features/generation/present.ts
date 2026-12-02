@@ -47,7 +47,49 @@ export function failureTitle(failure: Failure): string {
       return "Connection lost";
     case "model_busy":
       return "Service busy";
+    case "model_timeout":
+      return "The model took too long";
+    case "invalid_output":
+      return "The model returned unusable files";
+    case "cancelled":
+      return "Generation cancelled";
     default:
       return "Generation failed";
   }
+}
+
+export type FailureKind = "limit" | "screenshot" | "cancelled" | "retry";
+
+/** What the visitor can do about a failure: wait, change the screenshot, or try again. */
+export function failureKind(failure: Failure): FailureKind {
+  switch (failure.code) {
+    case "limit_reached":
+    case "budget_exhausted":
+      return "limit";
+    case "invalid_image":
+      return "screenshot";
+    case "cancelled":
+      return "cancelled";
+    default:
+      return "retry";
+  }
+}
+
+/** The failure in full sentences, with when the limit resets. */
+export function failureMessage(failure: Failure, now = new Date()): string {
+  if (failure.code === "cancelled") {
+    const step = failure.step ? STEP_LABELS[failure.step].toLowerCase() : null;
+    return step
+      ? `You stopped the run during ${step}. No files were produced.`
+      : "You stopped the run. No files were produced.";
+  }
+  const reset = failure.resetAt
+    ? ` You can generate again at ${formatReset(failure.resetAt, now)}.`
+    : "";
+  return `${failure.message}${reset}`;
+}
+
+/** "1.2 s" for the elapsed time of a run. */
+export function formatElapsed(ms: number): string {
+  return `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
 }
