@@ -44,7 +44,7 @@ export function SegmentedControl<T extends string>({
           title={o.disabled ? o.hint : undefined}
           onClick={() => onChange(o.value)}
           className={cn(
-            "inline-flex h-[26px] items-center justify-center rounded-sm px-2.5 text-body-sm text-muted transition-colors duration-[120ms] hover:text-ink aria-pressed:bg-panel aria-pressed:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-muted",
+            "inline-flex h-[26px] items-center justify-center rounded-sm px-2.5 text-body-sm text-ink-3 transition-colors duration-[120ms] hover:text-ink aria-pressed:bg-panel aria-pressed:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-muted",
             fill && "flex-1",
           )}
         >
