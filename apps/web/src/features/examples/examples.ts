@@ -17,6 +17,11 @@ export interface Example {
   result: GenerationResult;
 }
 
+/** The examples were captured at a known page width, so their density is not a guess. */
+function withDensity(screenshot: Screenshot, viewportWidth: number): Screenshot {
+  return { ...screenshot, density: screenshot.width >= viewportWidth * 2 ? 2 : 1 };
+}
+
 function load(raw: {
   id: string;
   title: string;
@@ -31,7 +36,7 @@ function load(raw: {
     title: raw.title,
     level: raw.level,
     viewportWidth: raw.viewportWidth,
-    screenshot: raw.screenshot as Screenshot,
+    screenshot: withDensity(raw.screenshot as Screenshot, raw.viewportWidth),
     settings: GenerationSettings.parse(raw.settings),
     result: GenerationResult.parse(raw.result),
   };

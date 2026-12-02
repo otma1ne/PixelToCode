@@ -7,7 +7,7 @@ const GUTTER = 24;
  * density screens almost always, so they are read at 2x: a 2560 px capture is a 1280 px page.
  */
 export function screenshotViewport(
-  image: { width: number; height: number },
+  image: { width: number; height: number; density?: 1 | 2 },
   override: "auto" | 1 | 2 = "auto",
 ): {
   width: number;
@@ -22,8 +22,12 @@ export function screenshotViewport(
   };
 }
 
-/** The density guessed from the width alone. Narrow 2x captures need the 2x override. */
-export function detectDensity(image: { width: number }): 1 | 2 {
+/**
+ * The density the screenshot states, or a guess from the width alone. Narrow 2x captures without
+ * a stated density need the 2x override.
+ */
+export function detectDensity(image: { width: number; density?: 1 | 2 }): 1 | 2 {
+  if (image.density) return image.density;
   return image.width > 1600 ? 2 : 1;
 }
 

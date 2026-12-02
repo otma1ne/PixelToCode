@@ -24,6 +24,8 @@ export interface Screenshot {
   width: number;
   height: number;
   example: boolean;
+  /** Device pixels per CSS pixel, when known, as for the built-in examples. */
+  density?: 1 | 2;
 }
 
 export type WorkspacePhase =

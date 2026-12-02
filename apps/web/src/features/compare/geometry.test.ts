@@ -24,6 +24,11 @@ describe("compare geometry", () => {
     expect(screenshotViewport({ width: 2560, height: 1600 }, 1).width).toBe(2560);
   });
 
+  it("trusts a density the screenshot states over the guess", () => {
+    expect(screenshotViewport({ width: 1280, height: 1232, density: 2 }).width).toBe(640);
+    expect(screenshotViewport({ width: 1280, height: 1232, density: 2 }, 1).width).toBe(1280);
+  });
+
   it("fits the box in the canvas above the bar, never scaling up", () => {
     expect(fitCompare({ width: 1280, height: 400 }, { width: 688, height: 800 })).toBeCloseTo(0.5);
     expect(fitCompare({ width: 400, height: 300 }, { width: 2000, height: 2000 })).toBe(1);

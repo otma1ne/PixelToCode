@@ -1,7 +1,7 @@
 "use client";
 
 import { FRAMEWORK_LABELS, STYLE_LABELS } from "@pixeltocode/schema";
-import { Code, Image as ImageIcon } from "lucide-react";
+import { CircleAlert, Code, Image as ImageIcon, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Resizer } from "@/components/ui/resizer";
@@ -74,7 +74,8 @@ export function ResultPanel({
   onEditSettings: () => void;
 }) {
   const workspace = useWorkspace();
-  const { screenshot, phase, result, request, view, edits, failure, settings } = workspace;
+  const { screenshot, phase, result, request, view, edits, failure, settings, imageError } =
+    workspace;
   const online = useOnline();
   const mod = useModKeyLabel();
   const narrow = useMedia("(max-width: 720px)");
@@ -242,6 +243,21 @@ export function ResultPanel({
     );
   } else if (failure) {
     body = <FailureView failure={failure} {...actions} />;
+  } else if (imageError && !screenshot) {
+    body = (
+      <Centered
+        icon={<CircleAlert aria-hidden strokeWidth={1.5} className="size-5 text-danger" />}
+        title="Screenshot refused"
+      >
+        <p className="text-body text-ink-2">
+          The reason is shown on the left. Choose a PNG, JPEG or WebP file up to 5 MB.
+        </p>
+        <Button className="mt-2" onClick={onChooseFile}>
+          <Upload aria-hidden strokeWidth={1.5} />
+          Choose another file
+        </Button>
+      </Centered>
+    );
   } else if (screenshot) {
     body = (
       <Centered

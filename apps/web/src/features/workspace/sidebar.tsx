@@ -154,7 +154,11 @@ export function Sidebar({ onFile }: { onFile: (file: File) => void }) {
           ) : (
             <CircleAlert aria-hidden strokeWidth={1.5} className="size-4 shrink-0 text-danger" />
           )}
-          <span className="truncate">{failureTitle(failure)}</span>
+          <span className="truncate">
+            {kind === "cancelled" && failure.step
+              ? `Cancelled during ${STEP_LABELS[failure.step].toLowerCase()}`
+              : failureTitle(failure)}
+          </span>
         </p>
       ) : null}
 

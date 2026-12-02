@@ -60,7 +60,8 @@ export function PreviewStage({
             compileError ? "top-[74px]" : "top-1",
           )}
         >
-          {viewportLabel} · {viewportWidth} px{zoom === "fit" ? "" : ` · ${zoom}%`}
+          {viewportLabel} · {viewportWidth} px ·{" "}
+          {zoom === "fit" ? `${Math.round(fit.scale * 100)}% (fit)` : `${zoom}%`}
         </p>
       ) : null}
       {size.width > 0 ? (

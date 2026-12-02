@@ -110,7 +110,7 @@ export function ExportDialog({
           <div className="grid gap-3.5 overflow-auto px-[18px] pt-1 pb-4">
             <div>
               <p className="mb-1.5 text-body-sm text-ink-3">Files in the ZIP</p>
-              <ul className="grid max-h-[220px] gap-px overflow-auto rounded-md border border-line p-1">
+              <ul className="grid max-h-[220px] grid-cols-[minmax(0,1fr)] gap-px overflow-auto rounded-md border border-line p-1">
                 {zipFiles.map((f) => {
                   const inner = f.path.slice(root.length + 1);
                   const slash = inner.lastIndexOf("/");
@@ -123,13 +123,13 @@ export function ExportDialog({
                   return (
                     <li
                       key={f.path}
-                      className="flex h-7 items-center gap-2 px-2 text-body-sm text-ink-2"
+                      className="flex h-7 min-w-0 items-center gap-2 px-2 text-body-sm text-ink-2"
                     >
                       <Icon aria-hidden strokeWidth={1.5} className="size-4 shrink-0 text-muted" />
                       <span className="flex min-w-0 font-mono text-mono-sm" data-tip={inner}>
                         {slash > -1 ? (
                           // Long folders are cut from the left so the file name stays readable.
-                          <span className="truncate text-muted [direction:rtl]">
+                          <span className="min-w-0 truncate text-muted [direction:rtl]">
                             <bdi>{inner.slice(0, slash + 1)}</bdi>
                           </span>
                         ) : null}

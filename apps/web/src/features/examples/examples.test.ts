@@ -11,4 +11,10 @@ describe("saved examples", () => {
       expect(e.screenshot.src).toMatch(/^\/examples\/.+\.png$/);
     }
   });
+
+  it("state the density their screenshots were captured at", () => {
+    expect(EXAMPLES.map((e) => e.screenshot.width / (e.screenshot.density ?? 1))).toEqual(
+      EXAMPLES.map((e) => e.viewportWidth),
+    );
+  });
 });
