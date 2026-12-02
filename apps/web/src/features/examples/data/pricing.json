@@ -1,0 +1,54 @@
+{
+  "id": "pricing",
+  "title": "Pricing card",
+  "level": "Simple",
+  "viewportWidth": 520,
+  "screenshot": {
+    "src": "/examples/pricing-card.png",
+    "name": "pricing-card.png",
+    "type": "image/png",
+    "bytes": 40369,
+    "width": 520,
+    "height": 620,
+    "example": true
+  },
+  "settings": {
+    "framework": "react",
+    "style": "tailwind",
+    "instructions": ""
+  },
+  "result": {
+    "componentName": "PricingCard",
+    "summary": "",
+    "entry": "src/components/pricing-card/PricingCard.tsx",
+    "files": [
+      {
+        "path": "src/components/pricing-card/Check.tsx",
+        "content": "export function Check({ className }: { className?: string }) {\n  return (\n    <svg viewBox=\"0 0 16 16\" fill=\"none\" aria-hidden=\"true\" className={className}>\n      <path d=\"M3 8.5 6.5 12 13 4.5\" stroke=\"currentColor\" strokeWidth=\"2\" strokeLinecap=\"round\" strokeLinejoin=\"round\" />\n    </svg>\n  );\n}\n"
+      },
+      {
+        "path": "src/components/pricing-card/PricingCard.tsx",
+        "content": "import { Check } from \"./Check\";\n\nexport interface PricingCardProps {\n  plan: string;\n  description: string;\n  price: number;\n  monthlyPrice: number;\n  features: string[];\n  highlighted?: boolean;\n  onStartTrial?: () => void;\n}\n\nconst TEAM_FEATURES = [\n  \"Unlimited projects\",\n  \"Up to 50 members\",\n  \"Shared component library\",\n  \"Version history, 90 days\",\n  \"SSO with Google and Okta\",\n];\n\n/** Defaults are the plan shown in the screenshot. */\nexport function PricingCard({\n  plan = \"Team\",\n  description = \"For growing teams that ship every week.\",\n  price = 24,\n  monthlyPrice = 29,\n  features = TEAM_FEATURES,\n  highlighted = true,\n  onStartTrial,\n}: Partial<PricingCardProps>) {\n  return (\n    <article\n      aria-labelledby=\"pricing-plan\"\n      className=\"mx-auto w-full max-w-[440px] rounded-[14px] border border-stone-200 bg-white p-7 text-stone-900\"\n    >\n      <div className=\"flex items-center justify-between\">\n        <h2 id=\"pricing-plan\" className=\"text-lg font-semibold\">\n          {plan}\n        </h2>\n        {highlighted && (\n          <span className=\"rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-medium text-violet-800\">\n            Most popular\n          </span>\n        )}\n      </div>\n      <p className=\"mt-1.5 text-stone-600\">{description}</p>\n\n      <p className=\"mt-[22px] flex items-baseline gap-2\">\n        <span className=\"text-[44px] leading-none font-bold tracking-[-0.03em]\">${price}</span>\n        <span className=\"text-stone-600\">per seat / month</span>\n      </p>\n      <p className=\"mt-1.5 text-[13px] text-stone-500\">\n        Billed yearly. ${monthlyPrice} billed monthly.\n      </p>\n\n      <button\n        type=\"button\"\n        onClick={onStartTrial}\n        className=\"mt-[22px] w-full rounded-[9px] bg-violet-700 py-[11px] font-medium text-white hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700\"\n      >\n        Start 14-day trial\n      </button>\n\n      <ul className=\"mt-6 grid gap-2.5 border-t border-stone-200 pt-5\">\n        {features.map((feature) => (\n          <li key={feature} className=\"flex items-start gap-3\">\n            <Check className=\"mt-1 size-3.5 shrink-0 text-violet-700\" />\n            {feature}\n          </li>\n        ))}\n      </ul>\n    </article>\n  );\n}\n"
+      }
+    ],
+    "subcomponents": ["Check"],
+    "dependencies": [
+      {
+        "name": "tailwindcss",
+        "version": "^4.1.0"
+      }
+    ],
+    "removedDependencies": [],
+    "assumptions": [
+      "The check icon is drawn inline instead of using an icon package.",
+      "The trial button is a button, not a link, since no URL is visible."
+    ],
+    "durationMs": 0,
+    "usage": {
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0
+    }
+  }
+}

@@ -36,7 +36,7 @@ export function UploadBox() {
   useModEnter(go, ready);
 
   return (
-    <div className="mx-auto mt-10 max-w-[720px] rounded-lg border border-line-strong bg-panel p-3 text-left shadow-raise">
+    <div className="mx-auto mt-8 max-w-[720px] rounded-lg border border-line-strong bg-panel p-3 text-left shadow-raise">
       {screenshot ? (
         <div className="flex items-center gap-4 rounded-md border border-line p-3 max-[720px]:gap-3">
           <img

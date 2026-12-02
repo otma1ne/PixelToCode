@@ -24,6 +24,8 @@ export interface Screenshot {
   width: number;
   height: number;
   example: boolean;
+  /** Device pixels per CSS pixel, when known, as for the built-in examples. */
+  density?: 1 | 2;
 }
 
 export type WorkspacePhase =
@@ -41,13 +43,17 @@ export interface StepState {
 }
 
 export interface Failure {
-  code: GenerationErrorCode | "network";
+  code: GenerationErrorCode | "network" | "cancelled";
   message: string;
   resetAt?: string;
+  /** For a cancelled run: the step that was running when it stopped. */
+  step?: GenerationStep;
 }
 
 /** What the result side shows. */
-export type ResultView = "preview" | "code" | "compare";
+export type ResultView = "preview" | "code" | "split" | "compare";
+
+export const RESULT_VIEWS: readonly ResultView[] = ["preview", "code", "split", "compare"];
 
 export interface WorkspaceData {
   phase: WorkspacePhase;
@@ -55,7 +61,7 @@ export interface WorkspaceData {
   settings: GenerationSettings;
   /** Why the last file was rejected, shown under the drop zone. */
   imageError: string | null;
-  /** Settings of the generation in progress or last finished, shown in the conversation. */
+  /** Settings of the generation in progress or last finished, shown in the sidebar. */
   request: GenerationSettings | null;
   steps: StepState[];
   result: GenerationResult | null;
@@ -65,6 +71,10 @@ export interface WorkspaceData {
   activeFile: string | null;
   /** Files changed by hand, by path. The preview renders them instead of the generated ones. */
   edits: Record<string, string>;
+  /** Client time the current generation started, for the elapsed time. Not saved. */
+  startedAt: number | null;
+  /** The result is a saved example, not a generation of this visitor. */
+  example: boolean;
 }
 
 export const INITIAL_WORKSPACE: WorkspaceData = {
@@ -79,11 +89,21 @@ export const INITIAL_WORKSPACE: WorkspaceData = {
   view: "preview",
   activeFile: null,
   edits: {},
+  startedAt: null,
+  example: false,
 };
 
 const CLEARED_GENERATION: Pick<
   WorkspaceData,
-  "request" | "steps" | "result" | "failure" | "view" | "activeFile" | "edits"
+  | "request"
+  | "steps"
+  | "result"
+  | "failure"
+  | "view"
+  | "activeFile"
+  | "edits"
+  | "startedAt"
+  | "example"
 > = {
   request: null,
   steps: [],
@@ -92,6 +112,8 @@ const CLEARED_GENERATION: Pick<
   view: "preview",
   activeFile: null,
   edits: {},
+  startedAt: null,
+  example: false,
 };
 
 // Transitions are pure so they can be tested without React.
@@ -136,9 +158,66 @@ export function canGenerate(state: WorkspaceData): boolean {
   return state.screenshot !== null && state.phase !== "generating";
 }
 
-export function generationStarted(state: WorkspaceData): WorkspaceData {
+export function generationStarted(state: WorkspaceData, now = Date.now()): WorkspaceData {
   if (!canGenerate(state)) return state;
-  return { ...state, phase: "generating", request: state.settings, steps: [], failure: null };
+  return {
+    ...state,
+    phase: "generating",
+    request: state.settings,
+    steps: [],
+    failure: null,
+    startedAt: now,
+  };
+}
+
+/** The step running now, or the last one the server finished. */
+export function currentStep(steps: readonly StepState[]): GenerationStep | null {
+  const running = steps.find((s) => s.status === "running");
+  return running?.step ?? steps[steps.length - 1]?.step ?? null;
+}
+
+/**
+ * The visitor stopped the run. The screenshot and settings stay; a previous result stays too.
+ * The server already reserved the generation, so it still counts toward the daily limit.
+ */
+export function generationCancelled(state: WorkspaceData): WorkspaceData {
+  if (state.phase !== "generating") return state;
+  return {
+    ...state,
+    phase: "failed",
+    startedAt: null,
+    failure: {
+      code: "cancelled",
+      message: "No files were produced.",
+      step: currentStep(state.steps) ?? undefined,
+    },
+  };
+}
+
+/** Starts over from an empty workspace. Framework, styling and instructions are kept. */
+export function newGeneration(state: WorkspaceData): WorkspaceData {
+  if (state.phase === "generating") return state;
+  return { ...state, ...CLEARED_GENERATION, screenshot: null, imageError: null, phase: "empty" };
+}
+
+/** Opens a saved example: its screenshot, settings and result, without a generation. */
+export function exampleOpened(
+  state: WorkspaceData,
+  example: { screenshot: Screenshot; settings: GenerationSettings; result: GenerationResult },
+): WorkspaceData {
+  if (state.phase === "generating") return state;
+  return {
+    ...state,
+    ...CLEARED_GENERATION,
+    screenshot: example.screenshot,
+    imageError: null,
+    settings: example.settings,
+    request: example.settings,
+    result: example.result,
+    phase: "ready",
+    activeFile: example.result.entry,
+    example: true,
+  };
 }
 
 /** Applies one server event. Steps update in place so each one keeps its measured time. */
@@ -160,9 +239,11 @@ export function generationEvent(state: WorkspaceData, event: GenerationEvent): W
       phase: "ready",
       result: event.result,
       failure: null,
-      view: hasPreview(framework) ? "preview" : "code",
+      view: hasPreview(framework) ? (state.view === "code" ? "preview" : state.view) : "code",
       activeFile: event.result.entry,
       edits: {},
+      startedAt: null,
+      example: false,
     };
   }
   return generationFailed(state, {
@@ -175,7 +256,14 @@ export function generationEvent(state: WorkspaceData, event: GenerationEvent): W
 export function generationFailed(state: WorkspaceData, failure: Failure): WorkspaceData {
   const limited = failure.code === "limit_reached" || failure.code === "budget_exhausted";
   // A failed retry keeps the previous result visible.
-  return { ...state, phase: limited ? "limitReached" : "failed", failure };
+  return { ...state, phase: limited ? "limitReached" : "failed", failure, startedAt: null };
+}
+
+/** Hides the last failure. A previous result, if any, is the current state again. */
+export function failureDismissed(state: WorkspaceData): WorkspaceData {
+  if (!state.failure || state.phase === "generating") return state;
+  const phase: WorkspacePhase = state.result ? "ready" : state.screenshot ? "uploaded" : "empty";
+  return { ...state, failure: null, phase };
 }
 
 /** "invite-members.png" → "invite-members", used as the project name in the top bar. */
@@ -195,7 +283,8 @@ export function viewChanged(state: WorkspaceData, view: ResultView): WorkspaceDa
 /** Opens a generated file in the code view. Unknown paths are ignored. */
 export function fileOpened(state: WorkspaceData, path: string): WorkspaceData {
   if (!state.result?.files.some((f) => f.path === path)) return state;
-  return { ...state, view: "code", activeFile: path };
+  // Split already shows the code next to the preview.
+  return { ...state, view: state.view === "split" ? "split" : "code", activeFile: path };
 }
 
 /** Records a hand edit. Typing the original text back counts as no edit. */

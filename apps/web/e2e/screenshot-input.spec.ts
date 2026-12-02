@@ -148,14 +148,21 @@ test.describe("landing upload box", () => {
 });
 
 test.describe("app workspace", () => {
-  test("starts from the example screenshot", async ({ page }) => {
+  test("opens a saved example without a generation", async ({ page }) => {
     await page.goto("/app");
     await expect(
       page.getByRole("heading", { name: "Your component will appear here" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Invite members card" }).click();
     await expect(page.getByText("invite-members.png")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("invite-members");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("InviteMembersCard");
+    await expect(
+      page.getByText("A saved example. Opening it did not use a generation."),
+    ).toBeVisible();
+    const frame = page.frameLocator('iframe[title="Component preview"]');
+    await expect(frame.getByRole("heading", { name: "Invite members" })).toBeVisible({
+      timeout: 45_000,
+    });
   });
 
   test("accepts a dropped file, then replaces and removes it", async ({ page }) => {
@@ -228,7 +235,7 @@ test.describe("app workspace", () => {
     });
   }
 
-  test("uses Chat and Result tabs on phones", async ({ page }) => {
+  test("uses Setup and Result tabs on phones", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/app");
     await expect(

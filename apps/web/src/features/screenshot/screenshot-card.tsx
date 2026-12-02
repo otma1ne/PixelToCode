@@ -11,10 +11,13 @@ export function ScreenshotCard({
   screenshot,
   onReplace,
   onRemove,
+  busy = false,
 }: {
   screenshot: Screenshot;
   onReplace: (file: File) => void;
   onRemove: () => void;
+  /** A generation is running: the screenshot cannot change until it ends. */
+  busy?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -25,7 +28,9 @@ export function ScreenshotCard({
         className="block max-h-[180px] w-full bg-[#f3f4f6] object-cover object-top"
       />
       <figcaption className="flex items-center gap-2 border-t border-line py-2 pr-2 pl-3 text-body-sm">
-        <span className="truncate font-medium">{screenshot.name}</span>
+        <span className="truncate font-medium" data-tip={screenshot.name}>
+          {screenshot.name}
+        </span>
         <span className="text-caption whitespace-nowrap text-muted">
           {screenshot.width} × {screenshot.height}
           {screenshot.example ? "" : ` · ${formatBytes(screenshot.bytes)}`}
@@ -35,7 +40,8 @@ export function ScreenshotCard({
             variant="ghost"
             size="icon"
             aria-label="Replace screenshot"
-            title="Replace"
+            data-tip="Replace screenshot"
+            disabled={busy}
             onClick={() => input.current?.click()}
           >
             <RefreshCw aria-hidden strokeWidth={1.5} />
@@ -44,7 +50,8 @@ export function ScreenshotCard({
             variant="ghost"
             size="icon"
             aria-label="Remove screenshot"
-            title="Remove"
+            data-tip="Remove screenshot"
+            disabled={busy}
             onClick={onRemove}
           >
             <Trash2 aria-hidden strokeWidth={1.5} />

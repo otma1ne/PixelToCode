@@ -3,6 +3,10 @@ import {
   activeFile,
   canGenerate,
   currentFiles,
+  exampleOpened,
+  failureDismissed,
+  generationCancelled,
+  newGeneration,
   fileEdited,
   fileOpened,
   fileReset,
@@ -121,6 +125,48 @@ describe("generation transitions", () => {
     expect(
       generationEvent(started, { type: "error", code: "model_timeout", message: "m" }).phase,
     ).toBe("failed");
+  });
+
+  it("cancels on the running step and keeps the screenshot, settings and previous result", () => {
+    let s = generationStarted(uploaded, 1000);
+    expect(s.startedAt).toBe(1000);
+    s = generationEvent(s, { type: "step", step: "checks", status: "done", ms: 12 });
+    s = generationEvent(s, { type: "step", step: "model", status: "running" });
+    const cancelled = generationCancelled(s);
+    expect(cancelled.phase).toBe("failed");
+    expect(cancelled.failure).toMatchObject({ code: "cancelled", step: "model" });
+    expect(cancelled.screenshot).toBe(shot);
+    expect(cancelled.startedAt).toBeNull();
+    expect(generationCancelled(uploaded)).toBe(uploaded);
+
+    const ready = generationEvent(generationStarted(uploaded), { type: "result", result });
+    const again = generationCancelled(generationStarted(ready));
+    expect(again.result).toBe(result);
+    expect(failureDismissed(again).phase).toBe("ready");
+  });
+
+  it("starts over without the screenshot but with the same settings", () => {
+    const ready = generationEvent(generationStarted(frameworkChanged(uploaded, "vue")), {
+      type: "result",
+      result,
+    });
+    const next = newGeneration(ready);
+    expect(next.phase).toBe("empty");
+    expect(next.screenshot).toBeNull();
+    expect(next.result).toBeNull();
+    expect(next.settings.framework).toBe("vue");
+  });
+
+  it("opens a saved example without a generation", () => {
+    const next = exampleOpened(INITIAL_WORKSPACE, {
+      screenshot: shot,
+      settings: { framework: "angular", style: "scss", instructions: "" },
+      result,
+    });
+    expect(next.phase).toBe("ready");
+    expect(next.example).toBe(true);
+    expect(next.steps).toEqual([]);
+    expect(next.activeFile).toBe(result.entry);
   });
 
   it("ignores a new screenshot during a generation, and clears the result after", () => {

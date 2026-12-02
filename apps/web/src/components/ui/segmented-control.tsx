@@ -1,13 +1,20 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
   disabled?: boolean;
-  /** Shown as a tooltip on disabled options. */
+  /** Why the option is disabled, as a tooltip. */
   hint?: string;
+  /** Tooltip and shortcut for an enabled option. */
+  tip?: string;
+  kbd?: string;
+  /** Shown instead of the label; the label becomes the accessible name. */
+  icon?: ReactNode;
+  className?: string;
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -40,15 +47,20 @@ export function SegmentedControl<T extends string>({
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
+          aria-label={o.icon ? o.label : undefined}
           disabled={o.disabled}
           title={o.disabled ? o.hint : undefined}
+          data-tip={o.disabled ? undefined : o.tip}
+          data-kbd={o.disabled ? undefined : o.kbd}
           onClick={() => onChange(o.value)}
           className={cn(
-            "inline-flex h-[26px] items-center justify-center rounded-sm px-2.5 text-body-sm text-muted transition-colors duration-[120ms] hover:text-ink aria-pressed:bg-panel aria-pressed:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-muted",
+            "inline-flex h-[26px] items-center justify-center rounded-sm text-body-sm whitespace-nowrap text-ink-3 transition-colors duration-[120ms] hover:text-ink aria-pressed:bg-panel aria-pressed:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-ink-3",
+            o.icon ? "w-8" : "px-2.5",
             fill && "flex-1",
+            o.className,
           )}
         >
-          {o.label}
+          {o.icon ?? o.label}
         </button>
       ))}
     </div>

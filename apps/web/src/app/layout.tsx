@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { ToastHost } from "@/components/ui/toast";
+import { TooltipLayer } from "@/components/ui/tooltip-layer";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -29,7 +31,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="bg-bg text-ink">{children}</body>
+      <body className="bg-bg text-ink">
+        {children}
+        <TooltipLayer />
+        <ToastHost />
+      </body>
     </html>
   );
 }

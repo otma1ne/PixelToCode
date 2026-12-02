@@ -1,0 +1,80 @@
+{
+  "id": "dashboard",
+  "title": "Analytics dashboard",
+  "level": "Complex",
+  "viewportWidth": 1280,
+  "screenshot": {
+    "src": "/examples/analytics-dashboard.png",
+    "name": "analytics-dashboard.png",
+    "type": "image/png",
+    "bytes": 101809,
+    "width": 1280,
+    "height": 860,
+    "example": true
+  },
+  "settings": {
+    "framework": "vue",
+    "style": "css",
+    "instructions": ""
+  },
+  "result": {
+    "componentName": "AnalyticsDashboard",
+    "summary": "",
+    "entry": "src/components/analytics-dashboard/AnalyticsDashboard.vue",
+    "files": [
+      {
+        "path": "src/components/analytics-dashboard/AnalyticsDashboard.vue",
+        "content": "<script setup lang=\"ts\">\nimport { computed, ref } from 'vue';\n\nimport SidebarNavigation from './parts/SidebarNavigation.vue';\nimport StatTile from './parts/StatTile.vue';\nimport RevenueByChannelChart from './charts/RevenueByChannelChart.vue';\nimport TopProductsList from './parts/TopProductsList.vue';\nimport RecentOrdersTable from './parts/RecentOrdersTable.vue';\nimport type { DashboardData, RangeKey } from './dashboard.types';\nimport { SAMPLE_DASHBOARD } from './sample-data';\n\nconst props = withDefaults(defineProps<{ data?: DashboardData }>(), {\n  data: () => SAMPLE_DASHBOARD,\n});\nconst emit = defineEmits<{ rangeChange: [range: RangeKey] }>();\n\nconst ranges: RangeKey[] = ['7D', '30D', '90D'];\nconst range = ref<RangeKey>('30D');\n\nconst stats = computed(() => props.data.stats[range.value]);\n\nfunction selectRange(next: RangeKey) {\n  range.value = next;\n  emit('rangeChange', next);\n}\n</script>\n\n<template>\n  <div class=\"dashboard\">\n    <SidebarNavigation :organization=\"data.organization\" active=\"Overview\" />\n\n    <main class=\"dashboard__main\">\n      <header class=\"dashboard__header\">\n        <div>\n          <h1>Overview</h1>\n          <p>Store performance for {{ data.periodLabel }}</p>\n        </div>\n        <div class=\"range\" role=\"group\" aria-label=\"Date range\">\n          <button\n            v-for=\"key in ranges\"\n            :key=\"key\"\n            type=\"button\"\n            :aria-pressed=\"key === range\"\n            @click=\"selectRange(key)\"\n          >\n            {{ key }}\n          </button>\n        </div>\n      </header>\n\n      <section class=\"dashboard__stats\" aria-label=\"Key figures\">\n        <StatTile v-for=\"stat in stats\" :key=\"stat.label\" v-bind=\"stat\" />\n      </section>\n\n      <section class=\"dashboard__row\">\n        <RevenueByChannelChart :weeks=\"data.revenueByWeek\" />\n        <TopProductsList :products=\"data.topProducts\" />\n      </section>\n\n      <RecentOrdersTable :orders=\"data.recentOrders\" />\n    </main>\n  </div>\n</template>\n\n<style scoped>\n.dashboard {\n  display: grid;\n  grid-template-columns: 208px 1fr;\n  min-height: 100vh;\n  background: #f8fafc;\n  color: #0f172a;\n  font: 13px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n}\n\n.dashboard__main {\n  display: grid;\n  align-content: start;\n  gap: 16px;\n  padding: 24px 28px;\n}\n\n.dashboard__header {\n  display: flex;\n  align-items: flex-end;\n  justify-content: space-between;\n}\n\n.dashboard__stats {\n  display: grid;\n  grid-template-columns: repeat(4, 1fr);\n  gap: 12px;\n}\n\n.dashboard__row {\n  display: grid;\n  grid-template-columns: 1.7fr 1fr;\n  gap: 12px;\n}\n\n.range {\n  display: flex;\n  padding: 3px;\n  border: 1px solid #e2e8f0;\n  border-radius: 8px;\n  background: #fff;\n}\n\n.range button {\n  height: 26px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: 5px;\n  background: none;\n  color: #475569;\n}\n\n.range button[aria-pressed='true'] {\n  background: #0f172a;\n  color: #fff;\n}\n</style>\n"
+      },
+      {
+        "path": "src/components/analytics-dashboard/charts/RevenueByChannelChart.vue",
+        "content": "<script setup lang=\"ts\">\nimport { computed } from 'vue';\n\nimport type { WeekRevenue } from '../dashboard.types';\n\nconst props = defineProps<{ weeks: WeekRevenue[] }>();\n\nconst max = computed(() => Math.max(...props.weeks.map((w) => w.online + w.retail)));\nconst bars = computed(() =>\n  props.weeks.map((w) => ({\n    ...w,\n    onlineHeight: `${(w.online / max.value) * 100}%`,\n    retailHeight: `${(w.retail / max.value) * 100}%`,\n  })),\n);\n</script>\n\n<template>\n  <div class=\"panel\">\n    <div class=\"panel__head\">\n      <h2>Revenue by channel</h2>\n      <span class=\"legend\"><i class=\"online\"></i>Online <i class=\"retail\"></i>Retail</span>\n    </div>\n    <div class=\"bars\" role=\"img\" aria-label=\"Weekly revenue, online and retail\">\n      <div v-for=\"bar in bars\" :key=\"bar.week\" class=\"bar\">\n        <span class=\"online\" :style=\"{ height: bar.onlineHeight }\"></span>\n        <span class=\"retail\" :style=\"{ height: bar.retailHeight }\"></span>\n      </div>\n    </div>\n    <div class=\"weeks\">\n      <span v-for=\"bar in bars\" :key=\"bar.week\">{{ bar.week }}</span>\n    </div>\n  </div>\n</template>\n\n<style scoped>\n.panel { padding: 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }\n.panel__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }\nh2 { margin: 0; font-size: 14px; }\n.legend { display: flex; align-items: center; gap: 6px; color: #64748b; }\n.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }\n.bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 14px; align-items: end; height: 170px; border-bottom: 1px solid #e2e8f0; }\n.bar { display: flex; align-items: end; gap: 3px; height: 100%; }\n.bar span { flex: 1; border-radius: 3px 3px 0 0; }\n.online { background: #1d4ed8; }\n.retail { background: #93c5fd; }\n.weeks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 14px; margin-top: 6px; color: #64748b; font-size: 11px; text-align: center; }\n</style>\n"
+      },
+      {
+        "path": "src/components/analytics-dashboard/dashboard.types.ts",
+        "content": "export type RangeKey = '7D' | '30D' | '90D';\n\nexport interface Stat {\n  label: string;\n  value: string;\n  change: string;\n  good: boolean;\n}\n\nexport interface WeekRevenue {\n  week: string;\n  online: number;\n  retail: number;\n}\n\nexport interface ProductSales {\n  name: string;\n  revenue: number;\n}\n\nexport interface Order {\n  id: number;\n  customer: string;\n  status: 'paid' | 'shipped' | 'refunded';\n  total: number;\n}\n\nexport interface DashboardData {\n  organization: string;\n  periodLabel: string;\n  stats: Record<RangeKey, Stat[]>;\n  revenueByWeek: WeekRevenue[];\n  topProducts: ProductSales[];\n  recentOrders: Order[];\n}\n"
+      },
+      {
+        "path": "src/components/analytics-dashboard/parts/RecentOrdersTable.vue",
+        "content": "<script setup lang=\"ts\">\nimport type { Order } from '../dashboard.types';\n\ndefineProps<{ orders: Order[] }>();\n\nconst money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });\n</script>\n\n<template>\n  <section class=\"panel\">\n    <div class=\"panel__head\">\n      <h2>Recent orders</h2>\n      <a href=\"#\">View all</a>\n    </div>\n    <table>\n      <thead>\n        <tr><th>Order</th><th>Customer</th><th>Status</th><th class=\"right\">Total</th></tr>\n      </thead>\n      <tbody>\n        <tr v-for=\"order in orders\" :key=\"order.id\">\n          <td>#{{ order.id }}</td>\n          <td>{{ order.customer }}</td>\n          <td><span class=\"status\" :class=\"`status--${order.status}`\">{{ order.status }}</span></td>\n          <td class=\"right\">{{ money.format(order.total) }}</td>\n        </tr>\n      </tbody>\n    </table>\n  </section>\n</template>\n\n<style scoped>\n.panel { padding: 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }\n.panel__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }\nh2 { margin: 0; font-size: 14px; }\na { color: #1d4ed8; text-decoration: none; }\ntable { width: 100%; border-collapse: collapse; }\nth { padding: 8px 0; border-bottom: 1px solid #e2e8f0; color: #64748b; font-weight: 500; text-align: left; }\ntd { padding: 9px 0; border-bottom: 1px solid #f1f5f9; }\n.right { text-align: right; }\n.status { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; text-transform: capitalize; }\n.status--paid { background: #dcfce7; color: #166534; }\n.status--shipped { background: #dbeafe; color: #1e40af; }\n.status--refunded { background: #fee2e2; color: #991b1b; }\n</style>\n"
+      },
+      {
+        "path": "src/components/analytics-dashboard/parts/SidebarNavigation.vue",
+        "content": "<script setup lang=\"ts\">\ndefineProps<{ organization: string; active: string }>();\n\nconst items = ['Overview', 'Orders', 'Customers', 'Products', 'Reports'];\n</script>\n\n<template>\n  <nav class=\"nav\" aria-label=\"Main\">\n    <div class=\"nav__org\"><span aria-hidden=\"true\">{{ organization.charAt(0) }}</span>{{ organization }}</div>\n    <a v-for=\"item in items\" :key=\"item\" href=\"#\" :aria-current=\"item === active ? 'page' : undefined\">{{ item }}</a>\n    <a class=\"nav__foot\" href=\"#\">Settings</a>\n  </nav>\n</template>\n\n<style scoped>\n.nav { display: flex; flex-direction: column; gap: 2px; padding: 18px 12px; border-right: 1px solid #e2e8f0; background: #fff; }\n.nav__org { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; font-size: 14px; font-weight: 600; }\n.nav__org span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #1d4ed8; color: #fff; font-size: 12px; }\na { padding: 7px 10px; border-radius: 6px; color: #475569; text-decoration: none; }\na[aria-current='page'] { background: #eff6ff; color: #1d4ed8; font-weight: 500; }\n.nav__foot { margin-top: auto; }\n</style>\n"
+      },
+      {
+        "path": "src/components/analytics-dashboard/parts/StatTile.vue",
+        "content": "<script setup lang=\"ts\">\nimport { computed } from 'vue';\n\nconst props = defineProps<{ label: string; value: string; change: string; good: boolean }>();\nconst tone = computed(() => (props.good ? 'up' : 'down'));\n</script>\n\n<template>\n  <div class=\"stat\">\n    <p>{{ label }}</p>\n    <strong>{{ value }}</strong>\n    <span :class=\"tone\">{{ change }}</span>\n  </div>\n</template>\n\n<style scoped>\n.stat { padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }\n.stat p { margin: 0; color: #64748b; }\n.stat strong { display: block; margin-top: 4px; font-size: 22px; letter-spacing: -0.02em; }\n.stat span { font-size: 12px; font-weight: 500; }\n.up { color: #15803d; }\n.down { color: #b91c1c; }\n</style>\n"
+      },
+      {
+        "path": "src/components/analytics-dashboard/parts/TopProductsList.vue",
+        "content": "<script setup lang=\"ts\">\nimport type { ProductSales } from '../dashboard.types';\n\ndefineProps<{ products: ProductSales[] }>();\n\nconst money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });\n</script>\n\n<template>\n  <div class=\"panel\">\n    <h2>Top products</h2>\n    <ol>\n      <li v-for=\"(product, index) in products\" :key=\"product.name\">\n        <span><em>{{ index + 1 }}</em>{{ product.name }}</span>\n        <strong>{{ money.format(product.revenue) }}</strong>\n      </li>\n    </ol>\n  </div>\n</template>\n\n<style scoped>\n.panel { padding: 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }\nh2 { margin: 0 0 12px; font-size: 14px; }\nol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }\nli { display: flex; justify-content: space-between; }\nem { display: inline-block; width: 20px; color: #94a3b8; font-style: normal; }\n</style>\n"
+      },
+      {
+        "path": "src/components/analytics-dashboard/sample-data.ts",
+        "content": "import type { DashboardData } from './dashboard.types';\n\n/** Sample figures read from the screenshot. Replace them with data from your API. */\nexport const SAMPLE_DASHBOARD: DashboardData = {\n  organization: 'Northwind',\n  periodLabel: 'November 2026',\n  stats: {\n    '7D': [\n      { label: 'Revenue', value: '$19,870', change: '+4.2%', good: true },\n      { label: 'Orders', value: '462', change: '+2.8%', good: true },\n      { label: 'Avg. order', value: '$43.01', change: '+1.3%', good: true },\n      { label: 'Refund rate', value: '1.6%', change: '\u22120.2 pt', good: true },\n    ],\n    '30D': [\n      { label: 'Revenue', value: '$84,210', change: '+12.4%', good: true },\n      { label: 'Orders', value: '1,942', change: '+6.1%', good: true },\n      { label: 'Avg. order', value: '$43.36', change: '\u22122.3%', good: false },\n      { label: 'Refund rate', value: '1.8%', change: '\u22120.4 pt', good: true },\n    ],\n    '90D': [\n      { label: 'Revenue', value: '$231,540', change: '+9.7%', good: true },\n      { label: 'Orders', value: '5,388', change: '+5.4%', good: true },\n      { label: 'Avg. order', value: '$42.97', change: '\u22120.8%', good: false },\n      { label: 'Refund rate', value: '2.1%', change: '+0.1 pt', good: false },\n    ],\n  },\n  revenueByWeek: [\n    { week: 'W40', online: 12400, retail: 6100 },\n    { week: 'W41', online: 13900, retail: 5800 },\n    { week: 'W42', online: 12100, retail: 6600 },\n    { week: 'W43', online: 15200, retail: 6900 },\n    { week: 'W44', online: 14800, retail: 7400 },\n    { week: 'W45', online: 16900, retail: 7100 },\n    { week: 'W46', online: 15600, retail: 7900 },\n    { week: 'W47', online: 18200, retail: 8300 },\n  ],\n  topProducts: [\n    { name: 'Linen apron', revenue: 9840 },\n    { name: 'Stoneware mug set', revenue: 7215 },\n    { name: 'Oak cutting board', revenue: 6402 },\n    { name: 'Cast iron skillet', revenue: 5980 },\n    { name: 'Beeswax wraps', revenue: 3116 },\n  ],\n  recentOrders: [\n    { id: 4821, customer: 'Hana Sato', status: 'paid', total: 128 },\n    { id: 4820, customer: 'Omar Haddad', status: 'shipped', total: 64.5 },\n    { id: 4819, customer: 'Clara Nilsen', status: 'refunded', total: 39 },\n  ],\n};\n"
+      }
+    ],
+    "subcomponents": [
+      "SidebarNavigation",
+      "StatTile",
+      "RevenueByChannelChart",
+      "TopProductsList",
+      "RecentOrdersTable"
+    ],
+    "dependencies": [],
+    "removedDependencies": [],
+    "assumptions": [
+      "Figures are sample data passed in as props.",
+      "The date range only emits an event; the parent loads new data.",
+      "Chart bars are plain elements, so no chart library is needed."
+    ],
+    "durationMs": 0,
+    "usage": {
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0
+    }
+  }
+}

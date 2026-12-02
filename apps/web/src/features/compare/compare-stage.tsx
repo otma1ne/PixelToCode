@@ -2,21 +2,13 @@
 
 import type { Framework, GeneratedFile, StyleSystem } from "@pixeltocode/schema";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PreviewFrame } from "@/features/preview/preview-frame";
 import type { PreviewStatus } from "@/features/preview/protocol";
 import type { Screenshot } from "@/features/workspace/model";
+import { useLayout } from "@/features/workspace/layout";
 import { cn } from "@/lib/cn";
 import { useSize } from "@/lib/use-size";
 import { clamp01, fitCompare, screenshotViewport, stepSwipe } from "./geometry";
-
-type CompareMode = "swipe" | "fade" | "difference";
-
-const MODES = [
-  { value: "swipe", label: "Swipe" },
-  { value: "fade", label: "Fade" },
-  { value: "difference", label: "Difference" },
-] as const;
 
 export interface CompareStageProps {
   screenshot: Screenshot;
@@ -64,13 +56,15 @@ export function CompareStage({
 }: CompareStageProps) {
   const canvas = useRef<HTMLDivElement>(null);
   const size = useSize(canvas);
-  const [mode, setMode] = useState<CompareMode>("swipe");
+  // Mode, opacity and density are set from the result toolbar.
+  const mode = useLayout((s) => s.compareMode);
+  const fade = useLayout((s) => s.fade);
+  const density = useLayout((s) => s.density);
   const [swipe, setSwipe] = useState(0.5);
-  const [fade, setFade] = useState(0.5);
   const [status, setStatus] = useState<PreviewStatus>({ kind: "connecting" });
   const dragging = useRef(false);
 
-  const box = screenshotViewport(screenshot);
+  const box = screenshotViewport(screenshot, density);
   const scale = size.width > 0 ? fitCompare(box, size) : 1;
   const ready = status.kind === "rendered" || status.kind === "error";
 
@@ -154,7 +148,7 @@ export function CompareStage({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(swipe * 100)}
-                aria-valuetext={`${Math.round(swipe * 100)}% screenshot`}
+                aria-valuetext={`${Math.round(swipe * 100)}% screenshot, ${100 - Math.round(swipe * 100)}% generated`}
                 onKeyDown={onKey}
                 className="group pointer-events-none absolute inset-y-0 z-[3] bg-sel outline-none"
                 style={{ left: `${swipe * 100}%`, width: 2 / scale }}
@@ -189,28 +183,22 @@ export function CompareStage({
         </div>
       ) : null}
 
-      <div className="absolute bottom-4 left-1/2 z-[4] flex -translate-x-1/2 items-center gap-1.5 rounded-[10px] bg-panel p-1 shadow-menu">
-        <SegmentedControl<CompareMode>
-          label="Compare mode"
-          value={mode}
-          options={MODES}
-          onChange={setMode}
-        />
-        {mode === "fade" ? (
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(fade * 100)}
-            onChange={(e) => setFade(Number(e.target.value) / 100)}
-            aria-label="Generated component opacity"
-            className="mr-1.5 w-[100px] accent-[var(--sel)]"
-          />
-        ) : null}
+      <p className="pointer-events-none absolute inset-x-0 bottom-2.5 flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 text-caption text-muted">
         {status.kind === "error" ? (
-          <span className="px-2 text-body-sm text-danger">The component has an error</span>
-        ) : null}
-      </div>
+          <span className="text-danger">
+            The component has an error. Open the Preview view for details.
+          </span>
+        ) : mode === "swipe" ? (
+          <span>Drag the handle or use the arrow keys. Shift moves 1 px.</span>
+        ) : mode === "fade" ? (
+          <span>Generated component at {Math.round(fade * 100)}% over the screenshot</span>
+        ) : (
+          <span>Black where both match. Bright areas differ.</span>
+        )}
+        <span className="font-mono">
+          {box.width} × {box.height} CSS px · {box.density}x
+        </span>
+      </p>
     </div>
   );
 }

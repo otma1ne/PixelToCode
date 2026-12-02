@@ -10,15 +10,20 @@ import { create } from "zustand";
 import { streamGeneration } from "@/features/generation/client";
 import {
   canGenerate,
+  exampleOpened,
+  failureDismissed,
   fileEdited,
   fileOpened,
   fileReset,
   frameworkChanged,
   generationEvent,
+  generationCancelled,
   generationFailed,
   generationStarted,
   INITIAL_WORKSPACE,
   instructionsChanged,
+  newGeneration,
+  RESULT_VIEWS,
   screenshotAccepted,
   screenshotRejected,
   screenshotRemoved,
@@ -26,6 +31,7 @@ import {
   viewChanged,
   type ResultView,
   type Screenshot,
+  type WorkspacePhase,
   type WorkspaceData,
 } from "./model";
 
@@ -37,6 +43,16 @@ interface WorkspaceActions {
   setStyle: (style: StyleSystem) => void;
   setInstructions: (instructions: string) => void;
   generate: () => Promise<void>;
+  dismissFailure: () => void;
+  /** Stops the generation in progress. */
+  cancel: () => void;
+  /** Clears the screenshot and result. Returns a function that brings them back. */
+  startNew: () => () => void;
+  openExample: (example: {
+    screenshot: Screenshot;
+    settings: GenerationSettings;
+    result: GenerationResult;
+  }) => void;
   setView: (view: ResultView) => void;
   openFile: (path: string) => void;
   editFile: (path: string, content: string) => void;
@@ -58,8 +74,9 @@ function load(): Partial<WorkspaceData> {
     const request = GenerationSettings.safeParse(data.request);
     const result = GenerationResult.safeParse(data.result);
     const screenshot = data.screenshot ?? null;
-    const view: ResultView =
-      data.view === "code" || data.view === "compare" ? data.view : "preview";
+    const view: ResultView = RESULT_VIEWS.includes(data.view as ResultView)
+      ? (data.view as ResultView)
+      : "preview";
     const edits = isStringRecord(data.edits) ? data.edits : {};
     return {
       ...(settings.success ? { settings: settings.data } : {}),
@@ -72,6 +89,7 @@ function load(): Partial<WorkspaceData> {
             view,
             activeFile: typeof data.activeFile === "string" ? data.activeFile : null,
             edits,
+            example: data.example === true,
           }
         : {}),
     };
@@ -104,6 +122,7 @@ function save(state: WorkspaceData) {
         view: state.view,
         activeFile: state.activeFile,
         edits: screenshot ? state.edits : {},
+        example: state.example,
       }),
     );
   } catch {
@@ -112,6 +131,18 @@ function save(state: WorkspaceData) {
 }
 
 let controller: AbortController | null = null;
+
+const DATA_KEYS = Object.keys(INITIAL_WORKSPACE) as (keyof WorkspaceData)[];
+
+/** The data part of the store, without the actions, for undo. */
+function pickData(state: WorkspaceData): WorkspaceData {
+  const restored = Object.fromEntries(
+    DATA_KEYS.map((k) => [k, state[k]]),
+  ) as unknown as WorkspaceData;
+  // A run that was in flight when the snapshot was taken cannot come back.
+  const phase: WorkspacePhase = restored.phase === "generating" ? "uploaded" : restored.phase;
+  return { ...restored, phase, startedAt: null };
+}
 
 /** The workspace survives a reload in the same tab. It is only sent to the server to generate. */
 export const useWorkspace = create<WorkspaceStore>()((set, get) => {
@@ -136,6 +167,23 @@ export const useWorkspace = create<WorkspaceStore>()((set, get) => {
     openFile: (path) => update((s) => fileOpened(s, path)),
     editFile: (path, content) => update((s) => fileEdited(s, path, content)),
     resetFile: (path) => update((s) => fileReset(s, path)),
+    dismissFailure: () => update(failureDismissed),
+    cancel: () => {
+      if (get().phase !== "generating") return;
+      controller?.abort();
+      controller = null;
+      update(generationCancelled);
+    },
+    startNew: () => {
+      if (get().phase === "generating") get().cancel();
+      const before = get();
+      update(newGeneration);
+      return () => {
+        if (get().phase === "generating") return;
+        update((s) => ({ ...s, ...pickData(before) }));
+      };
+    },
+    openExample: (example) => update((s) => exampleOpened(s, example)),
     generate: async () => {
       const state = get();
       if (!canGenerate(state) || !state.screenshot) return;

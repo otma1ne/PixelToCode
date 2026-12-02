@@ -1,0 +1,62 @@
+{
+  "id": "invite",
+  "title": "Invite members card",
+  "level": "Simple",
+  "viewportWidth": 640,
+  "screenshot": {
+    "src": "/examples/invite-members.png",
+    "name": "invite-members.png",
+    "type": "image/png",
+    "bytes": 90720,
+    "width": 1280,
+    "height": 1232,
+    "example": true
+  },
+  "settings": {
+    "framework": "angular",
+    "style": "scss",
+    "instructions": ""
+  },
+  "result": {
+    "componentName": "InviteMembersCard",
+    "summary": "",
+    "entry": "src/app/invite-members-card/invite-members-card.component.ts",
+    "files": [
+      {
+        "path": "src/app/invite-members-card/invite-members-card.component.html",
+        "content": "<section class=\"invite-card\" aria-labelledby=\"invite-title\">\n  <header class=\"invite-card__header\">\n    <h2 id=\"invite-title\">Invite members</h2>\n    <p>Members can view and edit every project in {{ workspaceName() }}.</p>\n  </header>\n\n  <form class=\"invite-form\" (ngSubmit)=\"submit()\">\n    <label class=\"sr-only\" for=\"invite-email\">Email address</label>\n    <input\n      id=\"invite-email\"\n      name=\"email\"\n      type=\"email\"\n      placeholder=\"name@company.com\"\n      autocomplete=\"email\"\n      required\n      [value]=\"email()\"\n      (input)=\"email.set($any($event.target).value)\"\n    />\n    <label class=\"sr-only\" for=\"invite-role\">Role</label>\n    <select id=\"invite-role\" name=\"role\" (change)=\"role.set($any($event.target).value)\">\n      @for (option of roles; track option) {\n        <option [value]=\"option\" [selected]=\"option === role()\">{{ option }}</option>\n      }\n    </select>\n    <button type=\"submit\" class=\"btn btn--primary\">Send invite</button>\n  </form>\n\n  <h3 class=\"member-list__title\" id=\"members-title\">\n    Members <span>{{ members().length }}</span>\n  </h3>\n  <ul class=\"member-list\" aria-labelledby=\"members-title\">\n    @for (member of members(); track member.id) {\n      <li\n        app-member-row\n        [member]=\"member\"\n        [roles]=\"roles\"\n        (roleChange)=\"roleChange.emit({ member, role: $event })\"\n        (resend)=\"resend.emit(member)\"\n      ></li>\n    }\n  </ul>\n\n  <footer class=\"invite-card__footer\">\n    <button type=\"button\" class=\"btn btn--ghost\" (click)=\"copyLink.emit()\">Copy invite link</button>\n    <button type=\"button\" class=\"btn btn--secondary\" (click)=\"done.emit()\">Done</button>\n  </footer>\n</section>\n"
+      },
+      {
+        "path": "src/app/invite-members-card/invite-members-card.component.scss",
+        "content": "// The page around the card, as in the screenshot.\napp-invite-members-card {\n  display: block;\n  padding: 40px;\n  background: #f3f4f6;\n}\n\n.invite-card {\n  --primary: #2f5bea;\n  --primary-hover: #2449c7;\n  --text: #16181d;\n  --muted: #5f6672;\n  --border: #e3e5ea;\n  --surface: #ffffff;\n  --subtle: #f6f7f9;\n\n  box-sizing: border-box;\n  width: 100%;\n  max-width: 560px;\n  padding: 24px;\n  border: 1px solid var(--border);\n  border-radius: 12px;\n  background: var(--surface);\n  color: var(--text);\n  font: 14px/1.45 system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif;\n  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);\n\n  *,\n  *::before,\n  *::after {\n    box-sizing: border-box;\n  }\n\n  :focus-visible {\n    outline: 2px solid var(--primary);\n    outline-offset: 1px;\n  }\n\n  &__header {\n    h2 {\n      margin: 0;\n      font-size: 18px;\n      font-weight: 600;\n      letter-spacing: -0.01em;\n    }\n\n    p {\n      margin: 4px 0 0;\n      color: var(--muted);\n    }\n  }\n\n  &__footer {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    margin-top: 20px;\n    padding-top: 16px;\n    border-top: 1px solid var(--border);\n  }\n\n  @media (max-width: 480px) {\n    padding: 20px;\n  }\n}\n\n%control {\n  height: 38px;\n  padding: 0 12px;\n  border: 1px solid var(--border);\n  border-radius: 8px;\n  background: var(--surface);\n  color: var(--text);\n  font: inherit;\n}\n\n.invite-form {\n  display: flex;\n  gap: 8px;\n  margin-top: 20px;\n\n  input,\n  select {\n    @extend %control;\n  }\n\n  input {\n    flex: 1;\n    min-width: 0;\n  }\n\n  @media (max-width: 480px) {\n    flex-wrap: wrap;\n\n    input {\n      flex-basis: 100%;\n    }\n\n    select {\n      flex: 1;\n    }\n  }\n}\n\n.btn {\n  height: 38px;\n  padding: 0 14px;\n  border: 1px solid transparent;\n  border-radius: 8px;\n  font: inherit;\n  font-weight: 500;\n  white-space: nowrap;\n  cursor: pointer;\n\n  &--primary {\n    background: var(--primary);\n    color: #ffffff;\n\n    &:hover {\n      background: var(--primary-hover);\n    }\n  }\n\n  &--secondary {\n    border-color: var(--border);\n    background: var(--surface);\n    color: var(--text);\n\n    &:hover {\n      background: var(--subtle);\n    }\n  }\n\n  &--ghost {\n    padding: 0 4px;\n    background: transparent;\n    color: var(--primary);\n  }\n}\n\n.member-list {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n\n  &__title {\n    display: flex;\n    align-items: center;\n    gap: 8px;\n    margin: 24px 0 4px;\n    color: var(--muted);\n    font-size: 13px;\n    font-weight: 600;\n\n    span {\n      padding: 0 6px;\n      border-radius: 999px;\n      background: var(--subtle);\n      font-size: 12px;\n      font-weight: 500;\n    }\n  }\n}\n\n.member-row {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 12px 0;\n  border-top: 1px solid var(--border);\n\n  &:first-child {\n    border-top: 0;\n  }\n\n  select {\n    @extend %control;\n    height: 32px;\n    padding: 0 8px;\n    font-size: 13px;\n  }\n\n  &__info {\n    display: flex;\n    flex: 1;\n    flex-direction: column;\n    min-width: 0;\n  }\n\n  &__name,\n  &__email {\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n  }\n\n  &__name {\n    font-weight: 500;\n  }\n\n  &__email,\n  &__role {\n    color: var(--muted);\n    font-size: 13px;\n  }\n\n  &__role {\n    padding-right: 12px;\n  }\n}\n\n.avatar {\n  display: grid;\n  flex: none;\n  place-items: center;\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  background: var(--avatar, #e7e9ee);\n  color: #2a2e36;\n  font-size: 13px;\n  font-weight: 600;\n\n  &--pending {\n    border: 1px dashed #b7bcc6;\n    background: transparent;\n    color: var(--muted);\n  }\n}\n\n.badge {\n  padding: 2px 8px;\n  border-radius: 999px;\n  background: #fef3d7;\n  color: #8a5a00;\n  font-size: 12px;\n  font-weight: 500;\n}\n\n.sr-only {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n}\n"
+      },
+      {
+        "path": "src/app/invite-members-card/invite-members-card.component.ts",
+        "content": "import {\n  ChangeDetectionStrategy,\n  Component,\n  ViewEncapsulation,\n  input,\n  output,\n  signal,\n} from '@angular/core';\n\nimport { MemberRowComponent } from './member-row/member-row.component';\nimport { InviteRequest, Member, MemberRole, SAMPLE_MEMBERS } from './member.model';\n\n@Component({\n  selector: 'app-invite-members-card',\n  standalone: true,\n  imports: [MemberRowComponent],\n  templateUrl: './invite-members-card.component.html',\n  styleUrl: './invite-members-card.component.scss',\n  changeDetection: ChangeDetectionStrategy.OnPush,\n  // The row styles live here and apply inside MemberRow; every selector is scoped by a class.\n  encapsulation: ViewEncapsulation.None,\n})\nexport class InviteMembersCardComponent {\n  readonly workspaceName = input('Fieldnote Studio');\n  readonly members = input<Member[]>(SAMPLE_MEMBERS);\n\n  readonly invite = output<InviteRequest>();\n  readonly roleChange = output<{ member: Member; role: MemberRole }>();\n  readonly resend = output<Member>();\n  readonly copyLink = output<void>();\n  readonly done = output<void>();\n\n  protected readonly roles: MemberRole[] = ['Admin', 'Editor', 'Viewer'];\n  protected readonly email = signal('');\n  protected readonly role = signal<MemberRole>('Editor');\n\n  protected submit(): void {\n    const email = this.email().trim();\n    if (!email) return;\n\n    this.invite.emit({ email, role: this.role() });\n    this.email.set('');\n  }\n}\n"
+      },
+      {
+        "path": "src/app/invite-members-card/member-row/member-row.component.ts",
+        "content": "import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';\n\nimport { Member, MemberRole } from '../member.model';\n\n@Component({\n  selector: 'li[app-member-row]',\n  standalone: true,\n  host: { class: 'member-row' },\n  changeDetection: ChangeDetectionStrategy.OnPush,\n  template: `\n    <span\n      class=\"avatar\"\n      [class.avatar--pending]=\"member().status === 'invited'\"\n      [style.--avatar]=\"member().avatarColor\"\n      aria-hidden=\"true\"\n    >{{ member().initials }}</span>\n\n    <div class=\"member-row__info\">\n      <span class=\"member-row__name\">{{ member().name || member().email }}</span>\n      <span class=\"member-row__email\">\n        {{ member().status === 'invited' ? 'Invitation pending' : member().email }}\n      </span>\n    </div>\n\n    @if (member().status === 'invited') {\n      <span class=\"badge\">Invited</span>\n      <button type=\"button\" class=\"btn btn--ghost\" (click)=\"resend.emit()\">Resend</button>\n    } @else if (member().role === 'Owner') {\n      <span class=\"member-row__role\">Owner</span>\n    } @else {\n      <label class=\"sr-only\" [for]=\"'role-' + member().id\">Role for {{ member().name }}</label>\n      <select [id]=\"'role-' + member().id\"  (change)=\"onRole($event)\">\n        @for (option of roles(); track option) {\n          <option [value]=\"option\" [selected]=\"option === member().role\">{{ option }}</option>\n        }\n      </select>\n    }\n  `,\n})\nexport class MemberRowComponent {\n  readonly member = input.required<Member>();\n  readonly roles = input<MemberRole[]>([]);\n\n  readonly roleChange = output<MemberRole>();\n  readonly resend = output<void>();\n\n  protected onRole(event: Event): void {\n    const value = (event.target as HTMLSelectElement).value as MemberRole;\n    this.roleChange.emit(value);\n  }\n}\n"
+      },
+      {
+        "path": "src/app/invite-members-card/member.model.ts",
+        "content": "export type MemberRole = 'Owner' | 'Admin' | 'Editor' | 'Viewer';\n\nexport interface Member {\n  id: string;\n  name: string;\n  email: string;\n  initials: string;\n  role: MemberRole;\n  status: 'active' | 'invited';\n  avatarColor?: string;\n}\n\nexport interface InviteRequest {\n  email: string;\n  role: MemberRole;\n}\n\n/** The members shown in the screenshot. Pass your own list through the members input. */\nexport const SAMPLE_MEMBERS: Member[] = [\n  { id: '1', name: 'Maya Okafor', email: 'maya@northpeak.io', initials: 'MO', role: 'Owner', status: 'active', avatarColor: '#F5E6C8' },\n  { id: '2', name: 'Jonas Lindqvist', email: 'jonas@northpeak.io', initials: 'JL', role: 'Admin', status: 'active', avatarColor: '#D7EBDD' },\n  { id: '3', name: 'Priya Shah', email: 'priya@northpeak.io', initials: 'PS', role: 'Editor', status: 'active', avatarColor: '#E3E0F5' },\n  { id: '4', name: '', email: 'tom.becker@northpeak.io', initials: 'TB', role: 'Viewer', status: 'invited' },\n];\n"
+      }
+    ],
+    "subcomponents": ["MemberRow"],
+    "dependencies": [],
+    "removedDependencies": [],
+    "assumptions": [
+      "The role menu shows Admin, Editor and Viewer.",
+      "Owner rows have no role menu.",
+      "Copy invite link and Done only emit events."
+    ],
+    "durationMs": 0,
+    "usage": {
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0
+    }
+  }
+}

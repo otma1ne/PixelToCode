@@ -1,50 +1,32 @@
-import Link from "next/link";
-import { Wordmark } from "@/components/brand/logo";
-import { ThemeMenu } from "@/components/theme-menu";
-import { Button } from "@/components/ui/button";
+import { SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { ExampleDemo } from "@/features/landing/example-demo";
 import { UploadBox } from "@/features/landing/upload-box";
-import { ExampleChip } from "@/features/screenshot/example-chip";
+import { ExampleChips } from "@/features/screenshot/example-chip";
 
 export default function Home() {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-10 border-b border-line bg-bg">
-        <div className="mx-auto flex h-[60px] max-w-[1200px] items-center gap-8 px-6 max-[720px]:px-4">
-          <Link href="/" aria-label="PixelToCode home">
-            <Wordmark />
-          </Link>
-          <div className="ml-auto flex items-center gap-2">
-            <ThemeMenu />
-            <Button asChild>
-              <Link href="/app">Open app</Link>
-            </Button>
+      <SiteHeader />
+      <main className="flex-1">
+        <section className="mx-auto w-full max-w-[1200px] px-6 pt-14 pb-8 text-center max-[720px]:px-4 max-[720px]:pt-9 max-[720px]:pb-6">
+          <h1 className="mx-auto max-w-[820px] text-[clamp(34px,5.4vw,60px)] leading-[1.05] font-semibold tracking-[-0.045em]">
+            Build from what you see.
+          </h1>
+          <p className="mx-auto mt-3.5 max-w-[560px] text-body-lg text-ink-2 max-[720px]:text-[16px]">
+            Turn any screenshot into a clean, reusable component for Angular, React, Vue or HTML.
+          </p>
+          <UploadBox />
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-body-sm text-ink-3">
+            Try an example
+            <ExampleChips />
           </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-6 pt-[88px] pb-26 text-center max-[720px]:px-4 max-[720px]:pt-14">
-        <h1 className="mx-auto max-w-[820px] text-[clamp(36px,5.4vw,60px)] leading-[1.05] font-semibold tracking-[-0.045em]">
-          Build from what you see.
-        </h1>
-        <p className="mx-auto mt-4 max-w-[560px] text-body-lg text-muted max-[720px]:text-[16px]">
-          Turn any screenshot into a clean, reusable component for Angular, React, Vue or HTML.
-        </p>
-        <UploadBox />
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-body-sm text-muted">
-          Try an example
-          <ExampleChip />
-        </div>
-        <p className="mt-3.5 text-caption text-muted">
-          No account needed. 5 free generations a day. Screenshots are deleted after each request.
-        </p>
+          <p className="mt-3.5 text-body-sm text-muted">
+            No account needed. 5 free generations a day. Screenshots are deleted after each request.
+          </p>
+        </section>
+        <ExampleDemo />
       </main>
-
-      <footer className="border-t border-line">
-        <div className="mx-auto flex h-[72px] max-w-[1200px] items-center gap-6 px-6 text-body-sm text-muted max-[720px]:px-4">
-          <Wordmark className="text-ink" />
-          <span>© 2026 PixelToCode</span>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
