@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 
@@ -13,10 +14,16 @@ test.beforeEach(async ({ context, page }) => {
   await page.reload();
 });
 
+const EXAMPLE_PNG = join(__dirname, "../public/examples/invite-members.png");
+
+/** Uploads the example screenshot. The example chips in the app open saved results instead. */
 async function startFromExample(page: Page) {
-  await page.getByRole("button", { name: "Invite members card" }).click();
+  await page.getByTestId("screenshot-input").setInputFiles(EXAMPLE_PNG);
   await expect(page.getByText("invite-members.png")).toBeVisible();
 }
+
+const resultView = (page: Page, name: string) =>
+  page.getByRole("group", { name: "Result view" }).getByRole("button", { name });
 
 const generateButton = (page: Page) => page.getByRole("button", { name: /^Generat/ });
 
@@ -30,22 +37,26 @@ test("generates a component and shows the real steps and files", async ({ page }
   await startFromExample(page);
   await generateButton(page).click();
 
-  // The steps come from the server as they happen.
+  // The steps come from the server as they happen, in one place, with a way to stop.
   await expect(page.getByRole("heading", { name: "Generating Angular component" })).toBeVisible();
-  await expect(page.getByText("Generate Angular · SCSS")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Generation steps" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Cancel" }).first()).toBeVisible();
 
-  await expect(
-    page.getByText(/^Generated InviteMembersCard in \d+\.\d s with one subcomponent\.$/),
-  ).toBeVisible();
-  const files = page.getByRole("list", { name: "Generated files" });
-  await expect(files.getByRole("listitem")).toHaveCount(3);
-  await expect(files).toContainText("invite-members-card.component.ts");
+  await expect(page.getByRole("heading", { name: "Last run" })).toBeVisible();
+  await expect(page.getByText("Angular · SCSS · 3 files")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("InviteMembersCard");
+  await page.getByText("Assumptions").click();
+  await expect(page.getByText("The role menu shows Admin, Editor and Viewer.")).toBeVisible();
   await expect(
     page.getByText("Removed packages the preview cannot load: @angular/material."),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("InviteMembersCard");
-  await expect(page.getByText("The role menu shows Admin, Editor and Viewer.")).toBeVisible();
   await expectRenderedPreview(page);
+
+  // The files are in the code view's tree.
+  await resultView(page, "Code").click();
+  const tree = page.getByRole("navigation", { name: "Files" });
+  await expect(tree.getByRole("button", { name: /\.(ts|html|scss)$/ })).toHaveCount(3);
+  await resultView(page, "Preview").click();
 
   // The result survives a reload in the same tab.
   await page.reload();
@@ -59,21 +70,61 @@ test("reports a failed generation with a retry", async ({ page }) => {
   await startFromExample(page);
   await page.getByLabel(/Instructions/).fill("FAIL_PLEASE");
   await generateButton(page).click();
-  await expect(page.getByText("Generation failed")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Generation failed" })).toBeVisible();
   await expect(page.getByText("The model could not be reached.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Nothing to show" })).toBeVisible();
+  await expect(page.getByText("Your screenshot and settings are kept.")).toBeVisible();
+  await expect(page.getByText("invite-members.png")).toBeVisible();
 });
 
 test("says when the model service is busy", async ({ page }) => {
   await startFromExample(page);
   await page.getByLabel(/Instructions/).fill("BUSY_PLEASE");
   await generateButton(page).click();
-  await expect(page.getByText("Service busy")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Service busy" })).toBeVisible();
   await expect(
     page.getByText("The model service is busy right now. Try again in a minute."),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+});
+
+test("cancels a run and keeps the screenshot and settings", async ({ page }) => {
+  await startFromExample(page);
+  await page.getByLabel(/Instructions/).fill("SLOW_PLEASE");
+  await generateButton(page).click();
+  await expect(page.getByRole("heading", { name: "Generating Angular component" })).toBeVisible();
+  await page
+    .getByRole("region", { name: "Result" })
+    .getByRole("button", { name: "Cancel" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Generation cancelled" })).toBeVisible();
+  await expect(
+    page.getByText(/^You stopped the run during .+\. No files were produced\.$/),
+  ).toBeVisible();
+  await expect(page.getByRole("img", { name: "Screenshot: invite-members.png" })).toBeVisible();
+  await expect(page.getByLabel(/Instructions/)).toHaveValue("SLOW_PLEASE");
+  await expect(page.getByRole("button", { name: "Generate again" })).toBeEnabled();
+});
+
+test("shows code and preview side by side, and folds the sidebar", async ({ page }) => {
+  await startFromExample(page);
+  await generateButton(page).click();
+  await expectRenderedPreview(page);
+  await resultView(page, "Split").click();
+  await expect(page.getByRole("textbox", { name: /Code of .*component\.ts/ })).toBeVisible();
+  await expectRenderedPreview(page);
+  const resize = page.getByRole("separator", { name: "Resize code and preview" });
+  await resize.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(resize).toHaveAttribute("aria-valuenow", "0.52");
+
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.getByRole("complementary", { name: "Screenshot and settings" })).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Collapsed sidebar" })
+    .getByRole("button", { name: "Expand sidebar" })
+    .click();
+  await expect(page.getByRole("complementary", { name: "Screenshot and settings" })).toBeVisible();
 });
 
 test("stops at the daily limit and says when it resets", async ({ page }) => {
@@ -83,7 +134,7 @@ test("stops at the daily limit and says when it resets", async ({ page }) => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("InviteMembersCard");
   }
   await generateButton(page).click();
-  await expect(page.getByText("Usage limit reached")).toBeVisible();
+  await expect(page.getByText("Usage limit reached").first()).toBeVisible();
   await expect(
     page.getByText(/You have used all your generations for today\. You can generate again at/),
   ).toBeVisible();
@@ -115,16 +166,12 @@ test("edits the generated code and the preview follows", async ({ page }) => {
   await generateButton(page).click();
   await expectRenderedPreview(page);
 
-  // A file in the conversation opens the code view on that file.
-  await page
-    .getByRole("list", { name: "Generated files" })
-    .getByRole("button", { name: /invite-members-card\.component\.html/ })
-    .click();
-  await expect(
-    page.getByRole("group", { name: "Result view" }).getByRole("button", { name: "Code" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  // A file in the tree opens in the editor.
+  await resultView(page, "Code").click();
+  await expect(resultView(page, "Code")).toHaveAttribute("aria-pressed", "true");
   const tree = page.getByRole("navigation", { name: "Files" });
-  await expect(tree.getByRole("button")).toHaveCount(3);
+  await expect(tree.getByRole("button", { name: /\.(ts|html|scss)$/ })).toHaveCount(3);
+  await tree.getByRole("button", { name: /component\.html/ }).click();
   await expect(tree.getByRole("button", { name: /component\.html/ })).toHaveAttribute(
     "aria-current",
     "true",
@@ -170,17 +217,22 @@ test("exports the current files as a ZIP with usage notes", async ({ page }) => 
   await expectRenderedPreview(page);
 
   // A hand edit goes into the download instead of the generated file.
+  await resultView(page, "Code").click();
   await page
-    .getByRole("list", { name: "Generated files" })
+    .getByRole("navigation", { name: "Files" })
     .getByRole("button", { name: /component\.html/ })
     .click();
   await page.getByRole("textbox", { name: /Code of .*component\.html/ }).click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText("<h2>Edited heading</h2>");
 
+  // Export shows what the ZIP holds before it downloads.
+  await page.getByRole("button", { name: "Export" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export InviteMembersCard" });
+  await expect(dialog.getByText("(1 file edited)")).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export" }).click(),
+    dialog.getByRole("button", { name: "Download ZIP" }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("invite-members-card-angular.zip");
   const bytes = await readFile((await download.path()) as string);

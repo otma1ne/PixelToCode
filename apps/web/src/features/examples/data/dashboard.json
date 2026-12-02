@@ -2,6 +2,7 @@
   "id": "dashboard",
   "title": "Analytics dashboard",
   "level": "Complex",
+  "viewportWidth": 1280,
   "screenshot": {
     "src": "/examples/analytics-dashboard.png",
     "name": "analytics-dashboard.png",

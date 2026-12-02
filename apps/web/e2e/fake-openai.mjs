@@ -1,6 +1,7 @@
 // A stand-in for the OpenAI Responses API, so end-to-end tests never spend credits.
 // Answers with a valid Angular component. Fails when the instructions contain FAIL_PLEASE, and
-// answers as an overloaded service when they contain BUSY_PLEASE.
+// answers as an overloaded service when they contain BUSY_PLEASE. SLOW_PLEASE waits 8 s, so a
+// test can cancel the run.
 import { createServer } from "node:http";
 
 const port = Number(process.env.FAKE_OPENAI_PORT ?? 3199);
@@ -40,36 +41,40 @@ createServer((req, res) => {
   req.on("data", (chunk) => (raw += chunk));
   req.on("end", () => {
     const body = JSON.parse(raw || "{}");
-    setTimeout(() => {
-      if (JSON.stringify(body.input ?? "").includes("FAIL_PLEASE")) {
-        return respond(res, 401, { error: { message: "fake failure" } });
-      }
-      if (JSON.stringify(body.input ?? "").includes("BUSY_PLEASE")) {
-        return respond(res, 503, { error: { message: "fake overload" } });
-      }
-      respond(res, 200, {
-        id: "resp_fake",
-        object: "response",
-        created_at: 0,
-        status: "completed",
-        model: body.model,
-        output: [
-          {
-            id: "msg_fake",
-            type: "message",
-            role: "assistant",
-            status: "completed",
-            content: [{ type: "output_text", text: JSON.stringify(output), annotations: [] }],
+    const slow = JSON.stringify(body.input ?? "").includes("SLOW_PLEASE");
+    setTimeout(
+      () => {
+        if (JSON.stringify(body.input ?? "").includes("FAIL_PLEASE")) {
+          return respond(res, 401, { error: { message: "fake failure" } });
+        }
+        if (JSON.stringify(body.input ?? "").includes("BUSY_PLEASE")) {
+          return respond(res, 503, { error: { message: "fake overload" } });
+        }
+        respond(res, 200, {
+          id: "resp_fake",
+          object: "response",
+          created_at: 0,
+          status: "completed",
+          model: body.model,
+          output: [
+            {
+              id: "msg_fake",
+              type: "message",
+              role: "assistant",
+              status: "completed",
+              content: [{ type: "output_text", text: JSON.stringify(output), annotations: [] }],
+            },
+          ],
+          usage: {
+            input_tokens: 2100,
+            input_tokens_details: { cached_tokens: 0 },
+            output_tokens: 3200,
+            output_tokens_details: { reasoning_tokens: 0 },
+            total_tokens: 5300,
           },
-        ],
-        usage: {
-          input_tokens: 2100,
-          input_tokens_details: { cached_tokens: 0 },
-          output_tokens: 3200,
-          output_tokens_details: { reasoning_tokens: 0 },
-          total_tokens: 5300,
-        },
-      });
-    }, 400);
+        });
+      },
+      slow ? 8000 : 400,
+    );
   });
 }).listen(port, () => console.log(`fake OpenAI on ${port}`));

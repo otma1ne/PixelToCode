@@ -2,6 +2,7 @@
   "id": "invite",
   "title": "Invite members card",
   "level": "Simple",
+  "viewportWidth": 640,
   "screenshot": {
     "src": "/examples/invite-members.png",
     "name": "invite-members.png",
@@ -39,7 +40,7 @@
       },
       {
         "path": "src/app/invite-members-card/member.model.ts",
-        "content": "export type MemberRole = 'Owner' | 'Admin' | 'Editor' | 'Viewer';\n\nexport interface Member {\n  id: string;\n  name: string;\n  email: string;\n  initials: string;\n  role: MemberRole;\n  status: 'active' | 'invited';\n  avatarColor?: string;\n}\n\nexport interface InviteRequest {\n  email: string;\n  role: MemberRole;\n}\n\n/** The members shown in the screenshot. Pass your own list through the members input. */\nexport const SAMPLE_MEMBERS: Member[] = [\n  { id: '1', name: 'Maya Okafor', email: 'maya@northpeak.io', initials: 'MO', role: 'Owner', status: 'active', avatarColor: '#F5E6C8' },\n  { id: '2', name: 'Jonas Lindqvist', email: 'jonas@northpeak.io', initials: 'JL', role: 'Admin', status: 'active', avatarColor: '#D7EBDD' },\n  { id: '3', name: 'Priya Shah', email: 'priya@northpeak.io', initials: 'PS', role: 'Editor', status: 'active', avatarColor: '#E3E0F5' },\n  { id: '4', name: 'Leo Martins', email: 'leo@northpeak.io', initials: 'LM', role: 'Viewer', status: 'invited', avatarColor: '#F3DCDC' },\n];\n"
+        "content": "export type MemberRole = 'Owner' | 'Admin' | 'Editor' | 'Viewer';\n\nexport interface Member {\n  id: string;\n  name: string;\n  email: string;\n  initials: string;\n  role: MemberRole;\n  status: 'active' | 'invited';\n  avatarColor?: string;\n}\n\nexport interface InviteRequest {\n  email: string;\n  role: MemberRole;\n}\n\n/** The members shown in the screenshot. Pass your own list through the members input. */\nexport const SAMPLE_MEMBERS: Member[] = [\n  { id: '1', name: 'Maya Okafor', email: 'maya@northpeak.io', initials: 'MO', role: 'Owner', status: 'active', avatarColor: '#F5E6C8' },\n  { id: '2', name: 'Jonas Lindqvist', email: 'jonas@northpeak.io', initials: 'JL', role: 'Admin', status: 'active', avatarColor: '#D7EBDD' },\n  { id: '3', name: 'Priya Shah', email: 'priya@northpeak.io', initials: 'PS', role: 'Editor', status: 'active', avatarColor: '#E3E0F5' },\n  { id: '4', name: '', email: 'tom.becker@northpeak.io', initials: 'TB', role: 'Viewer', status: 'invited' },\n];\n"
       }
     ],
     "subcomponents": ["MemberRow"],

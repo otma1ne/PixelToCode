@@ -249,8 +249,7 @@ export function ResultPanel({
         title="Ready to generate"
       >
         <p className="text-body text-ink-2">
-          {FRAMEWORK_LABELS[settings.framework]} · {STYLE_LABELS[settings.style]} ·{" "}
-          {screenshot.name}
+          {FRAMEWORK_LABELS[settings.framework]} · {STYLE_LABELS[settings.style]}
         </p>
         <p className="text-caption text-muted">
           Use Generate on the left, or press {mod}+↵. Each run uses one of your daily generations.

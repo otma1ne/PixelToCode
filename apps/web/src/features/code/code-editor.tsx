@@ -59,7 +59,8 @@ const theme = EditorView.theme({
   ".cm-line": { padding: "0 16px 0 12px" },
   ".cm-gutters": {
     backgroundColor: "transparent",
-    color: "var(--faint)",
+    // Line numbers are text, so they take the muted text colour, not the non-text one.
+    color: "var(--muted)",
     border: "none",
     paddingLeft: "8px",
   },
@@ -102,11 +103,13 @@ function languageFor(path: string): Extension {
 export interface CodeEditorProps {
   path: string;
   value: string;
-  onChange: (value: string) => void;
+  onChange?: (value: string) => void;
+  /** Shows the code without letting it change, as in the landing demo. */
+  readOnly?: boolean;
 }
 
 /** An editable code panel: tab size 2, no wrapping, Geist Mono 13/20, undo with Ctrl+Z. */
-export default function CodeEditor({ path, value, onChange }: CodeEditorProps) {
+export default function CodeEditor({ path, value, onChange, readOnly = false }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -137,13 +140,19 @@ export default function CodeEditor({ path, value, onChange }: CodeEditorProps) {
           syntaxHighlighting(highlight),
           theme,
           EditorView.contentAttributes.of({ "aria-label": `Code of ${path}` }),
+          EditorState.readOnly.of(readOnly),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            if (update.docChanged) onChangeRef.current?.(update.state.doc.toString());
           }),
         ],
       }),
     });
     view.current = editor;
+    if (readOnly) {
+      // Read-only code still scrolls, so keyboard users need to reach it.
+      editor.scrollDOM.tabIndex = 0;
+      editor.scrollDOM.setAttribute("aria-label", `Code of ${path}`);
+    }
     return () => {
       editor.destroy();
       view.current = null;

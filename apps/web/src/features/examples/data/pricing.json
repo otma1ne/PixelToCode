@@ -2,6 +2,7 @@
   "id": "pricing",
   "title": "Pricing card",
   "level": "Simple",
+  "viewportWidth": 520,
   "screenshot": {
     "src": "/examples/pricing-card.png",
     "name": "pricing-card.png",

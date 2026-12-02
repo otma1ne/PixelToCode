@@ -10,6 +10,8 @@ export interface Example {
   title: string;
   /** How much the screenshot asks of the model: Simple, Medium or Complex. */
   level: string;
+  /** The page width the screenshot was taken at, in CSS pixels. */
+  viewportWidth: number;
   screenshot: Screenshot;
   settings: GenerationSettings;
   result: GenerationResult;
@@ -19,6 +21,7 @@ function load(raw: {
   id: string;
   title: string;
   level: string;
+  viewportWidth: number;
   screenshot: unknown;
   settings: unknown;
   result: unknown;
@@ -27,6 +30,7 @@ function load(raw: {
     id: raw.id,
     title: raw.title,
     level: raw.level,
+    viewportWidth: raw.viewportWidth,
     screenshot: raw.screenshot as Screenshot,
     settings: GenerationSettings.parse(raw.settings),
     result: GenerationResult.parse(raw.result),

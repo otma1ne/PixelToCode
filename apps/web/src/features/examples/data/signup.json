@@ -2,6 +2,7 @@
   "id": "signup",
   "title": "Sign-up page",
   "level": "Medium",
+  "viewportWidth": 1280,
   "screenshot": {
     "src": "/examples/sign-up-page.png",
     "name": "sign-up-page.png",
