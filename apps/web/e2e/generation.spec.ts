@@ -145,7 +145,8 @@ test("stops at the daily limit and says when it resets", async ({ page }) => {
 test("starts the generation from the landing page", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("screenshot-input").setInputFiles(EXAMPLE_PNG);
-  await expect(page.getByText("invite-members.png")).toBeVisible();
+  // The examples demo below also names this file, so match the upload box's exact text.
+  await expect(page.getByText("invite-members.png", { exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: "Framework" }).click();
   await page.getByRole("option", { name: "Angular", exact: true }).click();
   await page.getByRole("button", { name: "Generate", exact: true }).click();
