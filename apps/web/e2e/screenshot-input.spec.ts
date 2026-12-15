@@ -52,7 +52,7 @@ test.describe("landing upload box", () => {
   test("uploads a screenshot and continues in the app with the same settings", async ({ page }) => {
     await page.goto("/");
     const generate = page.getByRole("button", { name: "Generate", exact: true });
-    await expect(generate).toBeDisabled();
+    await expect(generate).toBeEnabled();
 
     await page.getByTestId("screenshot-input").setInputFiles(png("pricing-table.png"));
     await expect(page.getByText("pricing-table.png")).toBeVisible();
@@ -142,8 +142,28 @@ test.describe("landing upload box", () => {
     expect(await cursor(page.getByRole("button", { name: "Theme" }))).toBe("pointer");
     expect(await cursor(page.getByRole("link", { name: "Open app" }))).toBe("pointer");
     expect(await cursor(page.getByRole("button", { name: "Generate", exact: true }))).toBe(
-      "not-allowed",
+      "pointer",
     );
+  });
+
+  test("opens the file picker when Generate is pressed without a screenshot", async ({ page }) => {
+    await page.goto("/");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await chooser;
+    await expect(page.getByText("Add a screenshot first, then generate.")).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("compares the hero preview with its screenshot", async ({ page }) => {
+    await page.goto("/");
+    const slider = page.getByRole("slider", {
+      name: "Compare the live preview with the screenshot",
+    });
+    await expect(slider).toHaveValue("52");
+    await slider.focus();
+    await page.keyboard.press("End");
+    await expect(slider).toHaveValue("100");
   });
 });
 

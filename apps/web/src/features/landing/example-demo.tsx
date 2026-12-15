@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EXAMPLES } from "@/features/examples/examples";
+import { Eyebrow } from "@/features/landing/sections";
 import { PreviewStage } from "@/features/preview/preview-stage";
 import { useWorkspace } from "@/features/workspace/store";
 import { cn } from "@/lib/cn";
@@ -44,15 +45,19 @@ export function ExampleDemo() {
     "flex min-w-0 items-center gap-2 overflow-hidden border-b border-line px-3 text-[12.5px] whitespace-nowrap text-ink-3";
 
   return (
-    <section id="examples" aria-labelledby="examples-title" className="scroll-mt-16 pb-12">
+    <section id="examples" aria-labelledby="examples-title" className="scroll-mt-16">
       <div className="mx-auto max-w-[1200px] px-6 max-[720px]:px-4">
-        <div className="mb-3 flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-3">
           <div>
-            <h2 id="examples-title" className="text-title-3">
-              Examples
+            <Eyebrow>EXAMPLES</Eyebrow>
+            <h2
+              id="examples-title"
+              className="mt-2 text-[clamp(28px,3vw,36px)] leading-[1.1] font-semibold tracking-[-0.03em]"
+            >
+              Real outputs, rendered live.
             </h2>
-            <p className="mt-0.5 text-body-sm text-muted">
-              Saved outputs with their live preview and code. Opening one does not use a generation.
+            <p className="mt-2 text-body text-muted">
+              Saved results with their live preview and code. Opening one does not use a generation.
             </p>
           </div>
           <Button
@@ -70,7 +75,7 @@ export function ExampleDemo() {
         <div
           role="tablist"
           aria-label="Examples"
-          className="flex gap-0.5 overflow-x-auto border-b border-line [scrollbar-width:none]"
+          className="mb-4 grid grid-cols-4 gap-3 max-[1024px]:flex max-[1024px]:overflow-x-auto max-[1024px]:[scrollbar-width:none]"
         >
           {EXAMPLES.map((e, i) => (
             <button
@@ -84,10 +89,19 @@ export function ExampleDemo() {
                 setIndex(i);
                 setPath(null);
               }}
-              className="-mb-px flex h-[38px] items-center gap-2 border-b-2 border-transparent px-3 text-[13.5px] whitespace-nowrap text-ink-3 hover:text-ink aria-selected:border-ink aria-selected:text-ink"
+              className="rounded-[11px] border border-line bg-panel p-2 text-left transition-colors duration-[120ms] hover:border-line-strong aria-selected:border-landing-accent aria-selected:ring-1 aria-selected:ring-landing-accent max-[1024px]:w-[200px] max-[1024px]:shrink-0"
             >
-              {e.title}
-              <span className="text-caption text-muted">{e.level}</span>
+              <span className="relative mb-2.5 block aspect-[16/10] overflow-hidden rounded-[7px] bg-landing-stage">
+                <img
+                  src={e.screenshot.src}
+                  alt=""
+                  className="absolute inset-0 size-full object-contain p-2.5 drop-shadow-[0_1px_2px_rgb(0_0_0/0.25)]"
+                />
+              </span>
+              <span className="flex items-baseline justify-between gap-2 text-[13.5px] text-ink">
+                <span className="truncate">{e.title}</span>
+                <span className="shrink-0 text-caption text-muted">{e.level}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -96,7 +110,7 @@ export function ExampleDemo() {
           id="example-panel"
           role="tabpanel"
           aria-labelledby={`example-tab-${example.id}`}
-          className="overflow-hidden rounded-b-lg border border-t-0 border-line-strong bg-panel"
+          className="overflow-hidden rounded-xl border border-line-strong bg-panel"
         >
           <div className="hidden border-b border-line p-2 max-[720px]:block">
             <SegmentedControl<Pane>
