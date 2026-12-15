@@ -1,21 +1,31 @@
 "use client";
 
 import { ACCEPTED_IMAGE_TYPES } from "@pixeltocode/schema";
-import { useRef, useState, type ReactNode, type KeyboardEvent, type DragEvent } from "react";
+import {
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { cn } from "@/lib/cn";
 
 export interface DropZoneProps {
   onFile: (file: File) => void;
   children: ReactNode;
   className?: string;
+  /** The hidden file input, for a control elsewhere that opens the same picker. */
+  inputRef?: RefObject<HTMLInputElement | null>;
 }
 
 /**
  * Click, Enter or Space opens the file picker; files can also be dropped on it.
  * Its accessible name is its visible text, so speech users can say what they see.
  */
-export function DropZone({ onFile, children, className }: DropZoneProps) {
-  const input = useRef<HTMLInputElement>(null);
+export function DropZone({ onFile, children, className, inputRef }: DropZoneProps) {
+  const ownInput = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? ownInput;
   const [dragging, setDragging] = useState(false);
 
   const open = () => input.current?.click();

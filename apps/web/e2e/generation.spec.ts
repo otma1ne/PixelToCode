@@ -144,7 +144,8 @@ test("stops at the daily limit and says when it resets", async ({ page }) => {
 
 test("starts the generation from the landing page", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Invite members card" }).click();
+  await page.getByTestId("screenshot-input").setInputFiles(EXAMPLE_PNG);
+  await expect(page.getByText("invite-members.png")).toBeVisible();
   await page.getByRole("combobox", { name: "Framework" }).click();
   await page.getByRole("option", { name: "Angular", exact: true }).click();
   await page.getByRole("button", { name: "Generate", exact: true }).click();

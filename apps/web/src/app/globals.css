@@ -5,10 +5,43 @@
 @theme inline {
   --font-sans: var(--font-geist-sans), var(--font-sans-stack);
   --font-mono: var(--font-geist-mono), var(--font-mono-stack);
+  --color-landing-accent: var(--landing-accent);
+  --color-landing-tile: var(--landing-tile);
+  --color-landing-tile-ink: var(--landing-tile-ink);
+  --color-landing-stage: var(--landing-stage);
+}
+
+/*
+ * Landing accents. Dark keeps lime text; Light uses Graphite text and real lime fills,
+ * like its primary button, because the lime tokens turn olive on Chalk.
+ */
+:root {
+  --landing-accent: var(--accent-ink);
+  --landing-tile: var(--accent-soft);
+  --landing-tile-ink: var(--accent-ink);
+  --landing-stage: var(--canvas);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --landing-accent: var(--ink);
+    --landing-tile: var(--brand-lime);
+    --landing-tile-ink: var(--brand-graphite);
+    --landing-stage: var(--bg);
+  }
+}
+
+:root[data-theme="light"] {
+  --landing-accent: var(--ink);
+  --landing-tile: var(--brand-lime);
+  --landing-tile-ink: var(--brand-graphite);
+  --landing-stage: var(--bg);
 }
 
 @layer base {
   html {
+    /* Menu and anchor links glide to their section instead of jumping. */
+    scroll-behavior: smooth;
     background: var(--bg);
     color: var(--ink);
     font-family: var(--font-sans);
@@ -67,6 +100,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   *,
   *::before,
   *::after {
