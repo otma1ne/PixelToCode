@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { ToastHost } from "@/components/ui/toast";
 import { TooltipLayer } from "@/components/ui/tooltip-layer";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <TooltipLayer />
         <ToastHost />
+        <Analytics />
       </body>
     </html>
   );
